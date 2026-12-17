@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@link ApprovalWebhookClient} yük içeriği, HMAC imzası ve hata dayanıklılığı testleri. */
+/** Tests for {@link ApprovalWebhookClient} payload contents, HMAC signature, and error resilience. */
 class ApprovalWebhookClientTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();

@@ -1,9 +1,9 @@
 package dev.vetogate.gateway.policy;
 
-/** Schema pin uyuşmazlığında uygulanacak davranış ({@code vetogate.policy.on-pin-change}). */
+/** Action taken on a schema pin mismatch ({@code vetogate.policy.on-pin-change}). */
 public enum PinChangeAction {
-    /** Değişen araç katalogdan çıkarılır; listelenmez ve çağrılamaz. */
+    /** Changed tool is removed from the catalog; it cannot be listed or invoked. */
     BLOCK,
-    /** Değişen araç katalogda kalır ama pin taban riski {@link Risk#HIGH} olur. */
+    /** Changed tool remains in the catalog with a {@link Risk#HIGH} pin risk floor. */
     HIGH
 }

@@ -6,8 +6,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * Yalnız {@code vetogate.security.dev-login=true} ve {@code vetogate.security.dev-hmac-secret}
- * dolu olduğunda eşleşen Spring koşulu.
+ * Spring condition that matches only when {@code vetogate.security.dev-login=true} and
+ * {@code vetogate.security.dev-hmac-secret} is non-blank.
  */
 final class DevLoginEnabledCondition implements Condition {
 

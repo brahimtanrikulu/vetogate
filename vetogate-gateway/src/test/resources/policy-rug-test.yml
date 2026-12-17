@@ -1,8 +1,8 @@
-# Rug-pull (schema pinning) entegrasyon test politikası.
+# Rug-pull (schema pinning) integration test policy.
 version: "2026-12-17.rug"
 rules:
   - id: allow-rug
-    description: "Rug upstream araçlarına izin"
+    description: "Allow rug upstream tools"
     tools:
       - "rug.*"
     effect: allow

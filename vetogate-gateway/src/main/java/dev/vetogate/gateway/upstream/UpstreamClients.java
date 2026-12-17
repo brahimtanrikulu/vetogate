@@ -25,14 +25,14 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /**
- * Her upstream için bir modern (2026-07-28) MCP istemcisi.
+ * One modern (2026-07-28) MCP client per upstream.
  * <p>
- * İstemciler paylaşımlıdır. Çağıranın bağlamı her çağrıya {@link #asCaller} ile
- * {@link ScopedValue} üzerinden taşınır; HTTP upstream'lerine korelasyon kimliği
- * {@value CorrelationIdFilter#HEADER} başlığıyla gider. Ajanın token'ı upstream'e
- * <b>iletilmez</b>: upstream yetkilendirmesi ayrı bir konudur (token exchange, sonraki faz).
+ * Clients are shared across requests. Caller context is propagated per call via
+ * {@link #asCaller} using a {@link ScopedValue}; the correlation ID is forwarded to HTTP
+ * upstreams in the {@value CorrelationIdFilter#HEADER} header. Agent tokens are
+ * <b>never</b> forwarded to upstreams: upstream authorization is a separate concern.
  * <p>
- * Stdio upstream'leri uygulama açılırken alt süreç olarak başlar, kapanırken durdurulur.
+ * Stdio upstreams are started as child processes at application startup and stopped on shutdown.
  */
 @Component
 public class UpstreamClients implements DisposableBean {
@@ -67,7 +67,7 @@ public class UpstreamClients implements DisposableBean {
         return Optional.ofNullable(clients.get(upstream));
     }
 
-    /** {@code action} içindeki upstream çağrıları {@code caller} bağlamını taşır. */
+    /** Executes {@code action} with {@code caller} bound as the upstream caller context. */
     public <T> T asCaller(CallerContext caller, Supplier<T> action) {
         return ScopedValue.where(CALLER, caller).call(action::get);
     }
@@ -79,7 +79,7 @@ public class UpstreamClients implements DisposableBean {
                 process.close();
             }
             catch (Exception e) {
-                log.warn("Stdio upstream kapatılamadı", e);
+                log.warn("Failed to close stdio upstream", e);
             }
         }
         processes.clear();
@@ -101,7 +101,7 @@ public class UpstreamClients implements DisposableBean {
                 .stderrConsumer(line -> log.debug("[{}] {}", name, line))
                 .start();
         processes.add(transport);
-        log.info("Stdio upstream '{}' başlatıldı: {}", name, upstream.command());
+        log.info("Started stdio upstream '{}': {}", name, upstream.command());
         return transport;
     }
 

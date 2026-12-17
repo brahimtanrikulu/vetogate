@@ -30,16 +30,14 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 /**
- * Redis tabanlı bütçe (çağrı, token, süre) ve döngü kesici servisi.
+ * Redis-backed budget (calls, tokens, duration) and loop breaker service.
  * <p>
- * Her araç çağrısında devre durumu, döngü sayacı ve üç kapsamlı (oturum, ajan, kullanıcı)
- * bütçe kontrolü tek bir atomik Lua betiği ile tek ağ turunda çalıştırılır. Zaman penceresi
- * gateway örnekleri arasında saat kaymasını önlemek için Redis {@code TIME} komutundan
- * hesaplanır.
+ * On every tool call, circuit state, loop counter, and three-scope (session, agent, user)
+ * budget checks run in a single atomic Lua script in one network round-trip. Time windows
+ * are computed from the Redis {@code TIME} command to avoid clock skew across gateway instances.
  * <p>
- * <b>Redis Cluster notu:</b> Çok anahtarlı Lua betikleri tek düğümlü Redis ya da Redis
- * Sentinel kurulumunu varsayar; anahtarlar farklı hash slot'larına düşeceği için Redis
- * Cluster desteklenmez.
+ * <b>Redis Cluster note:</b> Multi-key Lua scripts assume a single-node Redis or Redis Sentinel
+ * deployment; Redis Cluster is not supported because keys hash to different slots.
  */
 @Service
 public class BudgetService {
@@ -62,7 +60,7 @@ public class BudgetService {
 
     private static final Logger log = LoggerFactory.getLogger(BudgetService.class);
 
-    // Tek turda: 1) açık devre kontrolü, 2) döngü sayacı + devre açma, 3) bütçe kontrolü ve tüketimi.
+    // Single round-trip: 1) open circuit check, 2) loop counter + circuit trip, 3) budget check and consumption.
     private static final String CHECK_AND_CONSUME_LUA = """
             if redis.call('EXISTS', KEYS[1]) == 1 then
                 local pttl = redis.call('PTTL', KEYS[1])
@@ -158,7 +156,7 @@ public class BudgetService {
             return {'OK', bucketStr}
             """;
 
-    // Upstream çağrısı sonrası geçen süreyi (ms) her aktif kapsamın süre sayacına ekler.
+    // Adds elapsed upstream duration (ms) to each active scope's duration counter after an upstream call.
     private static final String RECORD_DURATION_LUA = """
             local budgetWindowMs = tonumber(ARGV[1])
             local durationMs = tonumber(ARGV[2])
@@ -213,10 +211,10 @@ public class BudgetService {
     }
 
     /**
-     * Devre, döngü ve bütçe kontrollerini atomik olarak çalıştırır.
+     * Atomically executes circuit, loop, and budget checks.
      * <p>
-     * {@code vetogate.budget.enabled=false} ise Redis'e hiç gidilmeden izin döner.
-     * Geçersiz {@code vetogate/tokens} beyanı Redis'e gidilmeden reddedilir.
+     * If {@code vetogate.budget.enabled=false}, returns allowed without contacting Redis.
+     * Invalid {@code vetogate/tokens} declarations are rejected without contacting Redis.
      */
     public BudgetDecision checkAndConsume(
             CallerContext caller,
@@ -280,8 +278,8 @@ public class BudgetService {
     }
 
     /**
-     * Upstream çağrısında harcanan süreyi (ms) aktif kapsamların {@code duration} sayacına ekler.
-     * Redis hatası çağrıyı bozmaz; yalnız {@code WARN} logu yazılır.
+     * Adds elapsed upstream duration (ms) to active scopes' {@code duration} counters.
+     * Redis failures do not break the call; only a {@code WARN} log entry is emitted.
      */
     public void recordDuration(CallerContext caller, long durationMs) {
         if (!properties.enabled() || durationMs <= 0 || caller == null) {
@@ -299,12 +297,12 @@ public class BudgetService {
                     userHash);
         }
         catch (DataAccessException | RedisException e) {
-            log.warn("Upstream süresi Redis'e yazılamadı: agent={} session={} duration_ms={} correlation={} hata={}",
+            log.warn("Failed to record upstream duration in Redis: agent={} session={} duration_ms={} correlation={} error={}",
                     caller.agentId(), caller.sessionId(), durationMs, caller.correlationId(), e.getClass().getSimpleName());
         }
     }
 
-    /** Açık devreleri listeler ve süresi dolmuş üyeleri {@code vg:circuits} kümesinden temizler. */
+    /** Lists open circuits and removes expired entries from the {@code vg:circuits} set. */
     public List<OpenCircuit> listOpenCircuits() {
         if (!properties.enabled()) {
             return List.of();
@@ -335,25 +333,25 @@ public class BudgetService {
                             retryAfterSeconds));
                 }
                 catch (JacksonException e) {
-                    log.warn("Bozuk devre kaydı atlandı: id={}", id);
+                    log.warn("Skipped malformed circuit entry: id={}", id);
                 }
             }
             open.sort(Comparator.comparing(OpenCircuit::openedAt, Comparator.nullsLast(Comparator.reverseOrder())));
             return open;
         }
         catch (DataAccessException | RedisException e) {
-            log.warn("Açık devreler okunamadı (Redis erişilemiyor): {}", e.getClass().getSimpleName());
-            throw new BudgetUnavailableException("Bütçe servisine (Redis) ulaşılamıyor", e);
+            log.warn("Failed to read open circuits (Redis unreachable): {}", e.getClass().getSimpleName());
+            throw new BudgetUnavailableException("Budget service (Redis) is unavailable", e);
         }
     }
 
     /**
-     * Açık devreyi kapatır, {@code vg:circuits} kümesinden çıkarır ve ilgili {@code vg:l:<id>:*}
-     * döngü sayaçlarını {@code SCAN} ile temizler.
+     * Closes an open circuit, removes it from the {@code vg:circuits} set, and clears related
+     * {@code vg:l:<id>:*} loop counters via {@code SCAN}.
      */
     public void resetCircuit(String id, String actor) {
         if (id == null || !CIRCUIT_ID_PATTERN.matcher(id).matches()) {
-            throw new InvalidCircuitIdException("Devre kimliği 32 küçük harf hex karakter olmalı");
+            throw new InvalidCircuitIdException("Circuit ID must be 32 lowercase hex characters");
         }
         if (!properties.enabled()) {
             throw new CircuitNotFoundException(id);
@@ -365,34 +363,34 @@ public class BudgetService {
                 throw new CircuitNotFoundException(id);
             }
             deleteByScan(LOOP_KEY_PREFIX + id + ":*");
-            log.info("Devre elle sıfırlandı: id={} actor={}", id, actor);
+            log.info("Circuit manually reset: id={} actor={}", id, actor);
         }
         catch (DataAccessException | RedisException e) {
-            log.warn("Devre sıfırlanamadı (Redis erişilemiyor): id={} actor={} hata={}",
+            log.warn("Failed to reset circuit (Redis unreachable): id={} actor={} error={}",
                     id, actor, e.getClass().getSimpleName());
-            throw new BudgetUnavailableException("Bütçe servisine (Redis) ulaşılamıyor", e);
+            throw new BudgetUnavailableException("Budget service (Redis) is unavailable", e);
         }
     }
 
-    /** {@code (agentId, onBehalfOf, tool)} üçlüsünden 32 hex karakterlik devre kimliğini üretir. */
+    /** Computes the 32-hex-character circuit ID from the {@code (agentId, onBehalfOf, tool)} triple. */
     public static String circuitId(String agentId, String onBehalfOf, String tool) {
         String raw = agentId + "\u0000" + (onBehalfOf == null ? "" : onBehalfOf) + "\u0000" + tool;
         return CanonicalHash.sha256Prefix(raw, HASH_PREFIX_LENGTH);
     }
 
-    /** Kapsam kimliğini Redis anahtar enjeksiyonuna karşı 32 hex karakter olarak özetler. */
+    /** Hashes a scope ID to 32 hex characters to prevent Redis key injection. */
     public static String scopeIdHash(String scopeId) {
         return CanonicalHash.sha256Prefix(scopeId, HASH_PREFIX_LENGTH);
     }
 
-    /** Araç argümanlarının kanonik JSON SHA-256 özetini döner. */
+    /** Returns the canonical JSON SHA-256 digest of tool arguments. */
     public static String argsHash(Map<String, Object> arguments) {
         return CanonicalHash.sha256Json(arguments == null ? Map.of() : arguments);
     }
 
     /**
-     * {@code meta} içindeki {@value #TOKEN_META_KEY} değerini ayrıştırır.
-     * Yoksa {@code 0}, geçersizse {@code -1} döner.
+     * Parses the {@value #TOKEN_META_KEY} value from {@code meta}.
+     * Returns {@code 0} if absent, or {@code -1} if invalid.
      */
     static long parseDeclaredTokens(Map<String, Object> meta) {
         if (meta == null || !meta.containsKey(TOKEN_META_KEY)) {
@@ -460,7 +458,7 @@ public class BudgetService {
 
     private BudgetDecision interpretResult(List<?> rawResult, String tool, CallerContext caller) {
         if (rawResult == null || rawResult.isEmpty()) {
-            return handleRedisFailure(caller, tool, new IllegalStateException("Boş Lua yanıtı"));
+            return handleRedisFailure(caller, tool, new IllegalStateException("Empty Lua response"));
         }
         String code = String.valueOf(rawResult.getFirst());
         return switch (code) {
@@ -471,20 +469,20 @@ public class BudgetService {
                     String.valueOf(rawResult.get(2)),
                     parseLong(rawResult, 3),
                     parseLong(rawResult, 4));
-            default -> handleRedisFailure(caller, tool, new IllegalStateException("Beklenmeyen Lua yanıtı: " + code));
+            default -> handleRedisFailure(caller, tool, new IllegalStateException("Unexpected Lua response: " + code));
         };
     }
 
     private BudgetDecision handleRedisFailure(CallerContext caller, String tool, Exception error) {
         if (properties.onRedisFailure() == RedisFailureMode.ALLOW) {
-            log.warn("Bütçe servisine (Redis) ulaşılamıyor; on-redis-failure=allow olduğu için çağrı geçiriliyor: "
-                    + "tool={} agent={} on_behalf_of={} session={} correlation={} hata={}",
+            log.warn("Budget service (Redis) unreachable; allowing call because on-redis-failure=allow: "
+                    + "tool={} agent={} on_behalf_of={} session={} correlation={} error={}",
                     tool, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                     caller.correlationId(), error.getClass().getSimpleName());
             return BudgetDecision.Allowed.REDIS_FAILURE_ALLOWED;
         }
-        log.warn("Bütçe servisine (Redis) ulaşılamıyor; fail-closed ret: "
-                + "tool={} agent={} on_behalf_of={} session={} correlation={} hata={}",
+        log.warn("Budget service (Redis) unreachable; fail-closed deny: "
+                + "tool={} agent={} on_behalf_of={} session={} correlation={} error={}",
                 tool, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                 caller.correlationId(), error.getClass().getSimpleName());
         return BudgetDecision.Unavailable.INSTANCE;
@@ -519,7 +517,7 @@ public class BudgetService {
             closeable.close();
         }
         catch (Exception e) {
-            log.debug("Redis tarama imleci kapatılamadı", e);
+            log.debug("Failed to close Redis scan cursor", e);
         }
     }
 
@@ -534,7 +532,7 @@ public class BudgetService {
         return script;
     }
 
-    /** {@code vg:c:<id>} anahtarında saklanan devre üstverisi. */
+    /** Circuit metadata stored under the {@code vg:c:<id>} key. */
     private record CircuitPayload(String agentId, String onBehalfOf, String tool, Instant openedAt) {
     }
 }

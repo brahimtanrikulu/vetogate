@@ -4,8 +4,8 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * Basit glob eşleyici: {@code *} herhangi karakter dizisi (nokta dahil), {@code ?} tek
- * karakter; geri kalan tüm karakterler harfiyen eşlenir. Tam eşleşme, büyük/küçük harf duyarlı.
+ * Simple glob matcher: {@code *} matches any character sequence (including dots), {@code ?} matches
+ * a single character; all other characters match literally. Full-string, case-sensitive match.
  */
 final class Glob {
 
@@ -40,7 +40,7 @@ final class Glob {
         return value != null && pattern.matcher(value).matches();
     }
 
-    /** Yalnız tam {@code "*"} kalıbı mı? ({@code onBehalfOf == null} eşlemesi için.) */
+    /** Whether the pattern is exactly {@code "*"} (used for matching {@code onBehalfOf == null}). */
     boolean isWildcardAll() {
         return "*".equals(raw);
     }

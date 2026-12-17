@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Onay ekranı sunumu ve güvenlik sınırları testi ({@code dev-login=false}).
+ * Approval UI serving and security boundary tests ({@code dev-login=false}).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")

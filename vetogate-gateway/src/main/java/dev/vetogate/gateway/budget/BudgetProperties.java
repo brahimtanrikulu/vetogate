@@ -6,13 +6,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Bütçe, hız sınırı ve döngü kesici ayarları ({@code vetogate.budget}).
+ * Budget, rate limit, and loop breaker settings ({@code vetogate.budget}).
  *
- * @param enabled        {@code false} ise bütçe ve döngü kesici tamamen kapalıdır; Redis'e gidilmez
- * @param onRedisFailure Redis erişilemez olduğunda fail-closed ({@code deny}) ya da fail-open ({@code allow})
- * @param window         sabit bütçe penceresi süresi
- * @param limits         oturum, ajan ve kullanıcı kapsamları için metrik sınırları
- * @param loop           döngü tespiti ve devre kesici ayarları
+ * @param enabled        if {@code false}, budget and loop breaker are completely disabled and Redis is not called
+ * @param onRedisFailure fail-closed ({@code deny}) or fail-open ({@code allow}) when Redis is unreachable
+ * @param window         fixed budget window duration
+ * @param limits         metric limits for session, agent, and user scopes
+ * @param loop           loop detection and circuit breaker settings
  */
 @ConfigurationProperties("vetogate.budget")
 public record BudgetProperties(
@@ -29,16 +29,16 @@ public record BudgetProperties(
         loop = loop == null ? Loop.defaults() : loop;
 
         if (window.isZero() || window.isNegative() || window.toMillis() <= 0) {
-            throw new IllegalArgumentException("vetogate.budget.window en az 1ms olmalı");
+            throw new IllegalArgumentException("vetogate.budget.window must be at least 1ms");
         }
     }
 
     /**
-     * Kapsam bazlı limitler.
+     * Per-scope limits.
      *
-     * @param session oturum kapsamı sınırları
-     * @param agent   ajan kapsamı sınırları
-     * @param user    kullanıcı ({@code on_behalf_of}) kapsamı sınırları
+     * @param session session scope limits
+     * @param agent   agent scope limits
+     * @param user    user ({@code on_behalf_of}) scope limits
      */
     public record Limits(
             @DefaultValue ScopeLimits session,
@@ -60,11 +60,11 @@ public record BudgetProperties(
     }
 
     /**
-     * Tek bir kapsam için limit değerleri. Herhangi bir metrik 0 ise o metrik sınırsızdır.
+     * Limit values for a single scope. A metric set to 0 is unlimited.
      *
-     * @param calls    pencere başına en fazla çağrı sayısı (0 = sınırsız)
-     * @param duration pencere başına en fazla toplam upstream süresi (0 = sınırsız)
-     * @param tokens   pencere başına en fazla beyan edilen token sayısı (0 = sınırsız)
+     * @param calls    maximum number of calls per window (0 = unlimited)
+     * @param duration maximum cumulative upstream duration per window (0 = unlimited)
+     * @param tokens   maximum declared tokens per window (0 = unlimited)
      */
     public record ScopeLimits(
             @DefaultValue("0") long calls,
@@ -76,26 +76,26 @@ public record BudgetProperties(
         public ScopeLimits {
             duration = duration == null ? Duration.ZERO : duration;
             if (calls < 0) {
-                throw new IllegalArgumentException("vetogate.budget.limits çağrı limiti negatif olamaz");
+                throw new IllegalArgumentException("vetogate.budget.limits call limit cannot be negative");
             }
             if (duration.isNegative()) {
-                throw new IllegalArgumentException("vetogate.budget.limits süre limiti negatif olamaz");
+                throw new IllegalArgumentException("vetogate.budget.limits duration limit cannot be negative");
             }
             if (!duration.isZero() && duration.toMillis() <= 0) {
-                throw new IllegalArgumentException("vetogate.budget.limits süre limiti 0 ya da en az 1ms olmalı");
+                throw new IllegalArgumentException("vetogate.budget.limits duration limit must be 0 or at least 1ms");
             }
             if (tokens < 0) {
-                throw new IllegalArgumentException("vetogate.budget.limits token limiti negatif olamaz");
+                throw new IllegalArgumentException("vetogate.budget.limits token limit cannot be negative");
             }
         }
     }
 
     /**
-     * Döngü kesici ayarları.
+     * Loop breaker settings.
      *
-     * @param window    tekrarların sayıldığı pencere
-     * @param threshold aynı (ajan, kullanıcı, araç, parametre özeti) kaçıncı kez görülünce devre açılır (en az 2)
-     * @param cooldown  açık devrenin soğuma süresi
+     * @param window    window in which repeated calls are counted
+     * @param threshold repetition count of the same (agent, user, tool, argument digest) that opens the circuit (at least 2)
+     * @param cooldown  cooldown duration of an open circuit
      */
     public record Loop(
             @DefaultValue("60s") Duration window,
@@ -110,13 +110,13 @@ public record BudgetProperties(
             window = window == null ? Duration.ofSeconds(60) : window;
             cooldown = cooldown == null ? Duration.ofMinutes(5) : cooldown;
             if (window.isZero() || window.isNegative() || window.toMillis() <= 0) {
-                throw new IllegalArgumentException("vetogate.budget.loop.window en az 1ms olmalı");
+                throw new IllegalArgumentException("vetogate.budget.loop.window must be at least 1ms");
             }
             if (threshold < 2) {
-                throw new IllegalArgumentException("vetogate.budget.loop.threshold en az 2 olmalı");
+                throw new IllegalArgumentException("vetogate.budget.loop.threshold must be at least 2");
             }
             if (cooldown.isZero() || cooldown.isNegative() || cooldown.toMillis() <= 0) {
-                throw new IllegalArgumentException("vetogate.budget.loop.cooldown en az 1ms olmalı");
+                throw new IllegalArgumentException("vetogate.budget.loop.cooldown must be at least 1ms");
             }
         }
     }

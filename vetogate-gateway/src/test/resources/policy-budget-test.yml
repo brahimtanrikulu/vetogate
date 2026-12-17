@@ -1,15 +1,15 @@
-# Bütçe entegrasyon test politikası: her ajan kendi izole kimliğiyle test çalıştırabilir.
+# Budget integration test policy: each agent can run tests with its own isolated identity.
 version: "2026-12-18.budget-test"
 rules:
   - id: read-only
-    description: "Okuma araçları"
+    description: "Read-only tools"
     tools:
       - "payments.get_balance"
     effect: allow
     risk: LOW
 
   - id: deny-negative-refund
-    description: "Negatif iade tutarı yasak"
+    description: "Negative refund amounts are prohibited"
     tools:
       - "payments.refund_payment"
     when:
@@ -19,7 +19,7 @@ rules:
     effect: deny
 
   - id: high-value-refund
-    description: "1000 üzeri iade insan onayı gerektirir"
+    description: "Refunds over 1000 require human approval"
     tools:
       - "payments.refund_payment"
     when:
@@ -30,7 +30,7 @@ rules:
     risk: HIGH
 
   - id: standard-refund
-    description: "Küçük tutarlı iade"
+    description: "Low-value refund"
     tools:
       - "payments.refund_payment"
     effect: allow

@@ -14,11 +14,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Upstream MCP sunucularına araç çağrısı ileten ortak bileşen.
+ * Shared component that dispatches tool calls to upstream MCP servers.
  * <p>
- * Hem doğrudan ({@code LOW}/{@code MEDIUM}) çağrılar hem de insan onayından geçen
- * ({@code HIGH}) yürütmeler burayı kullanır; korelasyon kimliği her zaman yürütme
- * anındaki {@link CallerContext} üzerinden upstream'e taşınır.
+ * Used by both direct ({@code LOW}/{@code MEDIUM}) calls and human-approved ({@code HIGH})
+ * executions; the correlation ID is always propagated to the upstream from the executing
+ * {@link CallerContext}.
  */
 @Component
 public class UpstreamInvoker {
@@ -35,9 +35,9 @@ public class UpstreamInvoker {
     }
 
     /**
-     * Çağrıyı upstream'e olduğu gibi iletir; MRTR alanları ({@code inputResponses},
-     * {@code requestState}) korunur. Protokol hataları ({@link McpException}) ajana
-     * doğrudan iletilir; bağlantı/zaman aşımı hataları güvenli hata sonucuna çevrilir.
+     * Forwards the call verbatim to the upstream, preserving MRTR fields ({@code inputResponses},
+     * {@code requestState}). Protocol errors ({@link McpException}) are propagated directly to
+     * the agent; connection and timeout failures are turned into safe error results.
      */
     public McpSchema.CallToolOutcome forward(
             CallerContext caller,
@@ -60,15 +60,15 @@ public class UpstreamInvoker {
             });
         }
         catch (McpException e) {
-            // Upstream'in protokol hatası (ör. geçersiz parametre) ajana olduğu gibi döner.
+            // Propagate upstream protocol errors (e.g. invalid parameters) directly to the agent.
             throw e;
         }
         catch (RuntimeException e) {
-            // Bağlantı ya da zaman aşımı: ayrıntı ajana sızmaz, log'da korelasyon kimliğiyle bulunur.
-            log.warn("Upstream '{}' çağrısı başarısız: {}", upstream, e.toString());
+            // Connection or timeout failure: do not leak internal details to the agent; correlate via log.
+            log.warn("Upstream '{}' call failed: {}", upstream, e.toString());
             return McpSchema.CallToolResult.builder()
                     .addContent(McpSchema.TextContent.builder(
-                            "Upstream '" + upstream + "' şu anda yanıt vermiyor. Korelasyon: " + caller.correlationId())
+                            "Upstream '" + upstream + "' is currently unavailable. Correlation: " + caller.correlationId())
                             .build())
                     .isError(true)
                     .build();
@@ -79,8 +79,8 @@ public class UpstreamInvoker {
     }
 
     /**
-     * Kaydedilmiş argümanlarla tek turlu upstream çağrısı yapar (onaylı yürütmeler için).
-     * Hatalar çağıran servise fırlatılır ki yürütme durumu fail-closed olarak kaydedilebilsin.
+     * Performs a single-turn upstream call with persisted arguments (for approved executions).
+     * Exceptions propagate to the caller so execution state can be recorded fail-closed.
      */
     public McpSchema.CallToolOutcome call(
             CallerContext caller,
@@ -107,6 +107,6 @@ public class UpstreamInvoker {
 
     private McpSyncClient requireClient(String upstream) {
         return upstreams.get(upstream)
-                .orElseThrow(() -> new IllegalStateException("Upstream bulunamadı: " + upstream));
+                .orElseThrow(() -> new IllegalStateException("Upstream not found: " + upstream));
     }
 }

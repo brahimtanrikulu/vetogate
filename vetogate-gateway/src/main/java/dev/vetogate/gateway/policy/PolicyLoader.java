@@ -20,10 +20,10 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * YAML politika dosyasını okuyup doğrular ve {@link Policy} nesnesine derler.
+ * Reads and validates a YAML policy file and compiles it into a {@link Policy}.
  * <p>
- * Bilinmeyen alan, eksik zorunlu alan, tip uyuşmazlığı ya da derlenemeyen regex gibi her
- * ihlal başlangıçta {@link IllegalStateException} fırlatır (fail-closed).
+ * Any violation — such as unknown fields, missing required fields, type mismatches, or
+ * invalid regular expressions — throws {@link IllegalStateException} at startup (fail-closed).
  */
 public final class PolicyLoader {
 
@@ -47,37 +47,37 @@ public final class PolicyLoader {
     private PolicyLoader() {
     }
 
-    /** Metin halindeki YAML içeriğini UTF-8 olarak yükler. */
+    /** Loads YAML text content as UTF-8. */
     public static Policy load(String yaml) {
         if (yaml == null) {
-            throw new IllegalStateException("Policy içeriği boş olamaz");
+            throw new IllegalStateException("Policy content cannot be null");
         }
         return load(yaml.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Ham dosya baytlarından politikayı yükler ve {@code version@hash12} sürümünü hesaplar. */
+    /** Loads a policy from raw file bytes and computes the {@code version@hash12} identifier. */
     public static Policy load(byte[] content) {
         if (content == null || content.length == 0) {
-            throw new IllegalStateException("Policy dosyası boş olamaz");
+            throw new IllegalStateException("Policy file cannot be empty");
         }
         Object parsed;
         try {
             parsed = YAML.readValue(content, Object.class);
         }
         catch (JacksonException e) {
-            throw new IllegalStateException("Policy YAML ayrıştırılamadı: " + e.getOriginalMessage(), e);
+            throw new IllegalStateException("Failed to parse policy YAML: " + e.getOriginalMessage(), e);
         }
         if (!(parsed instanceof Map<?, ?> rawRoot)) {
-            throw new IllegalStateException("Policy dosyası geçerli bir YAML nesnesi olmalı");
+            throw new IllegalStateException("Policy file must be a valid YAML object");
         }
-        Map<String, Object> root = asStringKeyMap(rawRoot, "Policy kökü");
-        rejectUnknownKeys(root, ROOT_KEYS, "Policy kökü");
+        Map<String, Object> root = asStringKeyMap(rawRoot, "Policy root");
+        rejectUnknownKeys(root, ROOT_KEYS, "Policy root");
 
-        String version = requireNonBlankString(root.get("version"), "Policy 'version' alanı zorunlu ve boş olamaz");
+        String version = requireNonBlankString(root.get("version"), "Policy 'version' field is required and cannot be blank");
         String policyVersion = version + "@" + sha256Prefix12(content);
 
         if (!root.containsKey("rules") || root.get("rules") == null) {
-            throw new IllegalStateException("Policy 'rules' alanı zorunlu");
+            throw new IllegalStateException("Policy 'rules' field is required");
         }
         List<Rule> rules = parseRules(root.get("rules"));
         Map<String, String> pins = parsePins(root.get("pins"));
@@ -86,24 +86,24 @@ public final class PolicyLoader {
 
     private static List<Rule> parseRules(Object rawRules) {
         if (!(rawRules instanceof List<?> list)) {
-            throw new IllegalStateException("Policy 'rules' alanı liste olmalı");
+            throw new IllegalStateException("Policy 'rules' field must be a list");
         }
         List<Rule> rules = new ArrayList<>(list.size());
         Set<String> seenIds = new HashSet<>();
         for (int i = 0; i < list.size(); i++) {
-            String fallbackLabel = "Kural #" + (i + 1);
+            String fallbackLabel = "Rule #" + (i + 1);
             if (!(list.get(i) instanceof Map<?, ?> rawRule)) {
-                throw new IllegalStateException(fallbackLabel + ": geçerli bir YAML nesnesi olmalı");
+                throw new IllegalStateException(fallbackLabel + ": must be a valid YAML object");
             }
             Map<String, Object> map = asStringKeyMap(rawRule, fallbackLabel);
             String id = parseRuleId(map.get("id"), fallbackLabel);
             if (!seenIds.add(id)) {
-                throw new IllegalStateException("Tekrar eden kural kimliği (id): '" + id + "'");
+                throw new IllegalStateException("Duplicate rule ID: '" + id + "'");
             }
-            String label = "Kural '" + id + "'";
+            String label = "Rule '" + id + "'";
             rejectUnknownKeys(map, RULE_KEYS, label);
 
-            String description = optionalString(map.get("description"), label + ": 'description' metin olmalı");
+            String description = optionalString(map.get("description"), label + ": 'description' must be a string");
             List<Glob> tools = parseRequiredGlobs(map.get("tools"), label, "tools");
             List<Glob> agents = parseOptionalGlobs(map.get("agents"), label, "agents");
             List<Glob> users = parseOptionalGlobs(map.get("users"), label, "users");
@@ -118,14 +118,14 @@ public final class PolicyLoader {
 
     private static String parseRuleId(Object rawId, String fallbackLabel) {
         if (!(rawId instanceof String id) || !RULE_ID.matcher(id).matches()) {
-            throw new IllegalStateException(fallbackLabel + ": 'id' zorunlu ve [a-z0-9-]+ biçiminde olmalı");
+            throw new IllegalStateException(fallbackLabel + ": 'id' is required and must match [a-z0-9-]+");
         }
         return id;
     }
 
     private static List<Glob> parseRequiredGlobs(Object raw, String label, String field) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            throw new IllegalStateException(label + ": '" + field + "' alanı zorunlu ve en az bir glob içermeli");
+            throw new IllegalStateException(label + ": '" + field + "' field is required and must contain at least one glob");
         }
         return compileGlobs(list, label, field);
     }
@@ -135,7 +135,7 @@ public final class PolicyLoader {
             return DEFAULT_WILDCARD;
         }
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            throw new IllegalStateException(label + ": '" + field + "' alanı boş olmayan bir liste olmalı");
+            throw new IllegalStateException(label + ": '" + field + "' field must be a non-empty list");
         }
         return compileGlobs(list, label, field);
     }
@@ -144,7 +144,7 @@ public final class PolicyLoader {
         List<Glob> globs = new ArrayList<>(list.size());
         for (Object item : list) {
             if (!(item instanceof String text) || text.isBlank()) {
-                throw new IllegalStateException(label + ": '" + field + "' öğeleri boş olmayan metin olmalı");
+                throw new IllegalStateException(label + ": '" + field + "' entries must be non-blank strings");
             }
             globs.add(Glob.compile(text));
         }
@@ -153,16 +153,16 @@ public final class PolicyLoader {
 
     private static Effect parseEffect(Object raw, String label) {
         if (raw == null) {
-            throw new IllegalStateException(label + ": 'effect' alanı zorunlu");
+            throw new IllegalStateException(label + ": 'effect' field is required");
         }
         if (!(raw instanceof String text)) {
-            throw new IllegalStateException(label + ": geçersiz 'effect' değeri (allow ya da deny olmalı)");
+            throw new IllegalStateException(label + ": invalid 'effect' value (must be allow or deny)");
         }
         return switch (text) {
             case "allow" -> Effect.ALLOW;
             case "deny" -> Effect.DENY;
             default -> throw new IllegalStateException(
-                    label + ": geçersiz 'effect' değeri: '" + text + "' (allow ya da deny olmalı)");
+                    label + ": invalid 'effect' value: '" + text + "' (must be allow or deny)");
         };
     }
 
@@ -171,17 +171,17 @@ public final class PolicyLoader {
             return null;
         }
         if (effect == Effect.DENY) {
-            throw new IllegalStateException(label + ": 'deny' kuralında 'risk' belirtilemez");
+            throw new IllegalStateException(label + ": 'risk' cannot be specified on a 'deny' rule");
         }
         if (!(raw instanceof String text)) {
-            throw new IllegalStateException(label + ": geçersiz 'risk' değeri (LOW, MEDIUM ya da HIGH olmalı)");
+            throw new IllegalStateException(label + ": invalid 'risk' value (must be LOW, MEDIUM, or HIGH)");
         }
         return switch (text) {
             case "LOW" -> Risk.LOW;
             case "MEDIUM" -> Risk.MEDIUM;
             case "HIGH" -> Risk.HIGH;
             default -> throw new IllegalStateException(
-                    label + ": geçersiz 'risk' değeri: '" + text + "' (LOW, MEDIUM ya da HIGH olmalı)");
+                    label + ": invalid 'risk' value: '" + text + "' (must be LOW, MEDIUM, or HIGH)");
         };
     }
 
@@ -190,24 +190,24 @@ public final class PolicyLoader {
             return List.of();
         }
         if (!(rawWhen instanceof List<?> list)) {
-            throw new IllegalStateException(ruleLabel + ": 'when' alanı liste olmalı");
+            throw new IllegalStateException(ruleLabel + ": 'when' field must be a list");
         }
         List<Condition> conditions = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             String condLabel = ruleLabel + ", when[" + i + "]";
             if (!(list.get(i) instanceof Map<?, ?> rawCond)) {
-                throw new IllegalStateException(condLabel + ": geçerli bir YAML nesnesi olmalı");
+                throw new IllegalStateException(condLabel + ": must be a valid YAML object");
             }
             Map<String, Object> map = asStringKeyMap(rawCond, condLabel);
             rejectUnknownKeys(map, CONDITION_KEYS, condLabel);
 
-            String arg = requireNonBlankString(map.get("arg"), condLabel + ": 'arg' alanı zorunlu ve boş olamaz");
-            String opName = requireNonBlankString(map.get("op"), condLabel + ": 'op' alanı zorunlu");
+            String arg = requireNonBlankString(map.get("arg"), condLabel + ": 'arg' field is required and cannot be blank");
+            String opName = requireNonBlankString(map.get("op"), condLabel + ": 'op' field is required");
             Condition.Op op = Condition.Op.fromYaml(opName)
-                    .orElseThrow(() -> new IllegalStateException(condLabel + ": geçersiz 'op' değeri: '" + opName + "'"));
+                    .orElseThrow(() -> new IllegalStateException(condLabel + ": invalid 'op' value: '" + opName + "'"));
             Object value = map.get("value");
             if (value == null) {
-                throw new IllegalStateException(condLabel + ": 'value' alanı zorunlu");
+                throw new IllegalStateException(condLabel + ": 'value' field is required");
             }
             conditions.add(compileCondition(arg, op, value, condLabel));
         }
@@ -219,53 +219,53 @@ public final class PolicyLoader {
             case GT, GTE, LT, LTE -> {
                 if (!(value instanceof Number number)) {
                     throw new IllegalStateException(
-                            condLabel + ": '" + op.yamlName() + "' işlemi için 'value' sayı olmalı");
+                            condLabel + ": 'value' for '" + op.yamlName() + "' must be a number");
                 }
                 BigDecimal threshold = Condition.toBigDecimal(number);
                 if (threshold == null) {
                     throw new IllegalStateException(
-                            condLabel + ": '" + op.yamlName() + "' işlemi için geçerli bir sayı verilmeli");
+                            condLabel + ": 'value' for '" + op.yamlName() + "' must be a finite number");
                 }
                 yield new Condition.NumericCompare(arg, op, threshold);
             }
             case EQ, NE -> {
-                Object scalar = normalizeScalar(value, condLabel + ": '" + op.yamlName()
-                        + "' işlemi için 'value' tekil değer (metin, sayı ya da mantıksal) olmalı");
+                Object scalar = normalizeScalar(value, condLabel + ": 'value' for '" + op.yamlName()
+                        + "' must be a scalar (string, number, or boolean)");
                 yield new Condition.Equality(arg, op == Condition.Op.NE, scalar);
             }
             case IN, NOT_IN -> {
                 if (!(value instanceof List<?> rawList)) {
                     throw new IllegalStateException(
-                            condLabel + ": '" + op.yamlName() + "' işlemi için 'value' liste olmalı");
+                            condLabel + ": 'value' for '" + op.yamlName() + "' must be a list");
                 }
                 List<Object> normalized = new ArrayList<>(rawList.size());
                 for (Object item : rawList) {
-                    normalized.add(normalizeScalar(item, condLabel + ": '" + op.yamlName()
-                            + "' liste öğeleri metin, sayı ya da mantıksal olmalı"));
+                    normalized.add(normalizeScalar(item, condLabel + ": list entries for '" + op.yamlName()
+                            + "' must be strings, numbers, or booleans"));
                 }
                 yield new Condition.Membership(arg, op == Condition.Op.NOT_IN, normalized);
             }
             case MATCHES -> {
                 if (!(value instanceof String regex)) {
-                    throw new IllegalStateException(condLabel + ": 'matches' işlemi için 'value' metin olmalı");
+                    throw new IllegalStateException(condLabel + ": 'value' for 'matches' must be a string");
                 }
                 try {
                     yield new Condition.RegexMatch(arg, Pattern.compile(regex));
                 }
                 catch (PatternSyntaxException e) {
                     throw new IllegalStateException(
-                            condLabel + ": geçersiz 'matches' regex'i: " + e.getMessage(), e);
+                            condLabel + ": invalid 'matches' regex: " + e.getMessage(), e);
                 }
             }
             case URL_HOST_IN -> {
                 if (!(value instanceof List<?> rawList)) {
-                    throw new IllegalStateException(condLabel + ": 'url_host_in' işlemi için 'value' liste olmalı");
+                    throw new IllegalStateException(condLabel + ": 'value' for 'url_host_in' must be a list");
                 }
                 List<String> hosts = new ArrayList<>(rawList.size());
                 for (Object item : rawList) {
                     if (!(item instanceof String host) || host.isBlank() || "*.".equals(host.trim())) {
                         throw new IllegalStateException(
-                                condLabel + ": 'url_host_in' öğeleri geçerli alan adı kalıbı olmalı");
+                                condLabel + ": 'url_host_in' entries must be valid hostname patterns");
                     }
                     hosts.add(host.toLowerCase(Locale.ROOT));
                 }
@@ -279,16 +279,16 @@ public final class PolicyLoader {
             return Map.of();
         }
         if (!(rawPins instanceof Map<?, ?> rawMap)) {
-            throw new IllegalStateException("Policy 'pins' alanı eşleme (map) olmalı");
+            throw new IllegalStateException("Policy 'pins' field must be a map");
         }
         Map<String, String> pins = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
             if (!(entry.getKey() instanceof String toolName) || toolName.isBlank()) {
-                throw new IllegalStateException("Policy 'pins' anahtarı boş olmayan araç adı olmalı");
+                throw new IllegalStateException("Policy 'pins' keys must be non-blank tool names");
             }
             if (!(entry.getValue() instanceof String hash) || !SHA256_HEX.matcher(hash).matches()) {
                 throw new IllegalStateException("Policy 'pins." + toolName
-                        + "' geçerli bir 64 karakter küçük harf SHA-256 hex değeri olmalı");
+                        + "' must be a valid 64-character lowercase SHA-256 hex string");
             }
             pins.put(toolName, hash);
         }
@@ -312,7 +312,7 @@ public final class PolicyLoader {
         Map<String, Object> result = new LinkedHashMap<>(raw.size());
         for (Map.Entry<?, ?> entry : raw.entrySet()) {
             if (!(entry.getKey() instanceof String key)) {
-                throw new IllegalStateException(label + ": alan adları metin olmalı");
+                throw new IllegalStateException(label + ": field names must be strings");
             }
             result.put(key, entry.getValue());
         }
@@ -322,7 +322,7 @@ public final class PolicyLoader {
     private static void rejectUnknownKeys(Map<String, Object> map, Set<String> allowed, String label) {
         for (String key : map.keySet()) {
             if (!allowed.contains(key)) {
-                throw new IllegalStateException(label + ": bilinmeyen alan '" + key + "'");
+                throw new IllegalStateException(label + ": unknown field '" + key + "'");
             }
         }
     }
@@ -350,7 +350,7 @@ public final class PolicyLoader {
             return HexFormat.of().formatHex(digest).substring(0, 12);
         }
         catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algoritması bulunamadı", e);
+            throw new IllegalStateException("SHA-256 algorithm not available", e);
         }
     }
 }

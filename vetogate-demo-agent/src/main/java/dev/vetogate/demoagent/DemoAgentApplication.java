@@ -36,11 +36,11 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /**
- * Örnek ajan: gateway'e bağlanır, kimliksiz isteğin reddedildiğini gösterir, birleşik
- * kataloğu listeler, iki ayrı upstream'den birer araç çağırır ve yüksek riskli bir iade
- * çağrısıyla uçtan uca insan onayı senaryosunu yürütür.
+ * Demo agent: connects to the gateway, demonstrates rejection of an unauthenticated
+ * request, lists the unified catalog, calls one tool from each of two upstreams, and runs
+ * an end-to-end human approval scenario with a high-risk refund call.
  * <p>
- * Gerçek bir LLM yok; ajanın yapacağı MCP çağrıları sırayla yapılır.
+ * No real LLM is used; the MCP calls an agent would make are invoked sequentially.
  */
 @SpringBootApplication
 public class DemoAgentApplication {
@@ -51,7 +51,7 @@ public class DemoAgentApplication {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** Konsol kod sayfasından bağımsız olarak UTF-8 yazar (loglarla aynı). */
+    /** Writes UTF-8 regardless of the console code page (matching logs). */
     private static final PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true,
             StandardCharsets.UTF_8);
 
@@ -71,8 +71,8 @@ public class DemoAgentApplication {
             @Value("${vetogate.demo.approval-wait:5m}") Duration approvalWait,
             @Value("${vetogate.demo.call-timeout:90s}") Duration callTimeout) {
         return args -> {
-            out.println("1) Token'sız istek");
-            out.println("   HTTP " + unauthenticatedStatus(gatewayUrl) + " (beklenen: 401)");
+            out.println("1) Request without token");
+            out.println("   HTTP " + unauthenticatedStatus(gatewayUrl) + " (expected: 401)");
 
             Duration tokenTtl = Duration.ofMinutes(5).plus(approvalWait);
             String token = devToken(secret, agentId, onBehalfOf, tokenTtl);
@@ -82,17 +82,17 @@ public class DemoAgentApplication {
                                     (request, headers, context) -> headers.set("Authorization", "Bearer " + token)))
                             .build())
                     .clientInfo(McpSchema.Implementation.builder(agentId, "0.1.0").build())
-                    // Gateway'in senkron onay beklemesinden uzun olmalı.
+                    // Must be longer than the gateway's synchronous approval wait.
                     .roundTimeout(callTimeout)
                     .callTimeout(callTimeout)
                     .build();
 
-            out.println("2) Kimlik: ajan=" + agentId + ", adına=" + onBehalfOf);
-            out.println("3) Birleşik katalog");
+            out.println("2) Identity: agent=" + agentId + ", onBehalfOf=" + onBehalfOf);
+            out.println("3) Unified catalog");
             gateway.tools().list().tools().forEach(tool ->
                     out.println("   - " + tool.name() + ": " + tool.description()));
 
-            out.println("4) Çağrılar");
+            out.println("4) Calls");
             call(gateway, "db.read_customer", Map.of("customerId", "C-1"));
             call(gateway, "payments.get_balance", Map.of("accountId", "ACC-1"));
 
@@ -112,8 +112,8 @@ public class DemoAgentApplication {
 
     private static void runApprovalScenario(McpSyncClient gateway, String onBehalfOf, Duration approvalWait)
             throws InterruptedException {
-        out.println("5) İnsan onayı senaryosu");
-        out.println("   Onaya düşecek iade deneniyor (≈30 sn bekleme)…");
+        out.println("5) Human approval scenario");
+        out.println("   Attempting a refund that requires approval (≈30s wait)…");
 
         McpSchema.CallToolResult initial = gateway.tool("payments.refund_payment")
                 .arguments(Map.of("accountId", "ACC-1", "amount", 1500))
@@ -128,12 +128,12 @@ public class DemoAgentApplication {
 
         String approvalId = stringField(structured, "approval_id");
         String approvalUrl = stringField(structured, "approval_url");
-        out.println("   Onay bekleniyor: " + approvalUrl);
-        out.println("   Tarayıcıda açıp başka bir kullanıcıyla (ör. mehmet) onaylayın; '"
-                + onBehalfOf + "' kendi isteğini onaylayamaz.");
+        out.println("   Waiting for approval: " + approvalUrl);
+        out.println("   Open in your browser and approve as another user (e.g. mehmet); '"
+                + onBehalfOf + "' cannot approve their own request.");
 
         if (approvalId == null || approvalId.isBlank()) {
-            out.println("   Onay kimliği alınamadı: " + text(initial));
+            out.println("   Could not obtain approval ID: " + text(initial));
             return;
         }
 
@@ -150,7 +150,7 @@ public class DemoAgentApplication {
             printFinalOutcome(checked, checkStatus);
             return;
         }
-        out.println("   Bekleme süresi doldu (" + approvalWait + "); onay hâlâ bekliyor: " + approvalUrl);
+        out.println("   Wait timed out (" + approvalWait + "); approval is still pending: " + approvalUrl);
     }
 
     private static void runLoopAndResetScenario(
@@ -158,7 +158,7 @@ public class DemoAgentApplication {
             String gatewayUrl,
             String secret,
             String agentId) throws Exception {
-        out.println("6) Döngü senaryosu");
+        out.println("6) Loop scenario");
         Map<String, Object> args = Map.of("customerId", "C-2");
         boolean tripped = false;
         for (int attempt = 1; attempt <= MAX_LOOP_ATTEMPTS; attempt++) {
@@ -167,17 +167,17 @@ public class DemoAgentApplication {
                     .call();
             out.println("   [" + attempt + "] db.read_customer " + args + " -> " + text(result));
             if ("loop_detected".equals(stringField(structuredContent(result), "vetogate_error"))) {
-                out.println("   Döngü kesici devreye girdi (" + attempt + "'inci çağrı)");
+                out.println("   Loop breaker tripped (call #" + attempt + ")");
                 tripped = true;
                 break;
             }
         }
         if (!tripped) {
-            out.println("   Döngü kesici " + MAX_LOOP_ATTEMPTS + " denemede devreye girmedi; sıfırlama atlanıyor.");
+            out.println("   Loop breaker did not trip within " + MAX_LOOP_ATTEMPTS + " attempts; skipping reset.");
             return;
         }
 
-        out.println("7) Elle sıfırlama");
+        out.println("7) Manual reset");
         String baseUrl = apiBaseUrl(gatewayUrl);
         String adminToken = devAdminToken(secret, "demo-admin", Duration.ofMinutes(5));
         try (HttpClient http = HttpClient.newHttpClient()) {
@@ -188,7 +188,7 @@ public class DemoAgentApplication {
                     .build();
             HttpResponse<String> listRes = http.send(listReq, HttpResponse.BodyHandlers.ofString());
             if (listRes.statusCode() != 200) {
-                out.println("   Açık devreler okunamadı: HTTP " + listRes.statusCode());
+                out.println("   Could not read open circuits: HTTP " + listRes.statusCode());
                 return;
             }
 
@@ -202,10 +202,10 @@ public class DemoAgentApplication {
                 }
             }
             if (circuitId == null || circuitId.isBlank()) {
-                out.println("   db.read_customer için açık devre bulunamadı.");
+                out.println("   No open circuit found for db.read_customer.");
                 return;
             }
-            out.println("   Açık devre bulundu: id=" + circuitId + " (tool=db.read_customer)");
+            out.println("   Open circuit found: id=" + circuitId + " (tool=db.read_customer)");
 
             HttpRequest deleteReq = HttpRequest.newBuilder(URI.create(baseUrl + "/api/circuits/" + circuitId))
                     .header("Authorization", "Bearer " + adminToken)
@@ -218,10 +218,10 @@ public class DemoAgentApplication {
                     .arguments(args)
                     .call();
             if (Boolean.TRUE.equals(retry.isError())) {
-                out.println("   Sıfırlama sonrası çağrı hata verdi: " + text(retry));
+                out.println("   Call after reset failed: " + text(retry));
             }
             else {
-                out.println("   Sıfırlama sonrası çağrı geçti: " + text(retry));
+                out.println("   Call after reset succeeded: " + text(retry));
             }
         }
     }
@@ -282,18 +282,18 @@ public class DemoAgentApplication {
 
     private static void printFinalOutcome(McpSchema.CallToolResult result, String status) {
         if ("REJECTED".equals(status)) {
-            out.println("   Reddedildi: " + text(result));
+            out.println("   Rejected: " + text(result));
             return;
         }
         if ("EXPIRED".equals(status)) {
-            out.println("   Süresi doldu: " + text(result));
+            out.println("   Expired: " + text(result));
             return;
         }
         if (Boolean.TRUE.equals(result.isError())) {
-            out.println("   Hata: " + text(result));
+            out.println("   Error: " + text(result));
             return;
         }
-        out.println("   Onaylandı, sonuç: " + text(result));
+        out.println("   Approved, result: " + text(result));
     }
 
     private static void call(McpSyncClient gateway, String tool, Map<String, Object> arguments) {
@@ -347,7 +347,7 @@ public class DemoAgentApplication {
                 .getTokenValue();
     }
 
-    /** Yerel geliştirme yönetici token'ı ({@code scope: vetogate:admin}). */
+    /** Local development admin token ({@code scope: vetogate:admin}). */
     private static String devAdminToken(String secret, String subject, Duration ttl) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -363,7 +363,7 @@ public class DemoAgentApplication {
                 .getTokenValue();
     }
 
-    /** Yerel geliştirme token'ı (HS256). Üretimde token kimlik sağlayıcıdan alınır. */
+    /** Local development token (HS256). In production, tokens are obtained from an identity provider. */
     private static String devToken(String secret, String agentId, String onBehalfOf, Duration ttl) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()

@@ -11,7 +11,7 @@ logging:
 vetogate:
   demo:
     gateway-url: http://localhost:8080/mcp
-    # Gateway'in dev profilindeki anahtarla aynı. Yalnız yerel geliştirme.
+    # Matches the key in the gateway's dev profile. Local development only.
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
     agent-id: demo-agent
     on-behalf-of: ayse
@@ -19,5 +19,5 @@ vetogate:
     skip-loop: false
     skip-audit: false
     approval-wait: 5m
-    # Gateway'in senkron onay beklemesinden uzun olmalı.
+    # Must be longer than the gateway's synchronous approval wait.
     call-timeout: 90s

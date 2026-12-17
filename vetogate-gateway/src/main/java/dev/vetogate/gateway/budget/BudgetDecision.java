@@ -2,10 +2,10 @@ package dev.vetogate.gateway.budget;
 
 import java.util.Objects;
 
-/** Bütçe ve döngü kesici kontrol sonucu. */
+/** Result of a budget and loop breaker check. */
 public sealed interface BudgetDecision {
 
-    /** Çağrı bütçe ve döngü sınırları içinde; devam edebilir. */
+    /** Call is within budget and loop limits and may proceed. */
     record Allowed(boolean redisFailureAllowed) implements BudgetDecision {
 
         public static final Allowed INSTANCE = new Allowed(false);
@@ -15,12 +15,12 @@ public sealed interface BudgetDecision {
     }
 
     /**
-     * Bir kapsamın çağrı, token ya da süre limiti aşıldı.
+     * A scope exceeded its call, token, or duration limit.
      *
-     * @param scope             limitin aşıldığı kapsam ({@code session}, {@code agent}, {@code user})
-     * @param metric            aşılan metrik ({@code calls}, {@code tokens}, {@code duration})
-     * @param limit             yapılandırılmış sınır (süre için milisaniye)
-     * @param retryAfterSeconds pencere bitimine kalan süre (saniye)
+     * @param scope             scope whose limit was exceeded ({@code session}, {@code agent}, {@code user})
+     * @param metric            exceeded metric ({@code calls}, {@code tokens}, {@code duration})
+     * @param limit             configured limit (milliseconds for duration)
+     * @param retryAfterSeconds seconds remaining until the window resets
      */
     record BudgetExceeded(String scope, String metric, long limit, long retryAfterSeconds)
             implements BudgetDecision {
@@ -32,10 +32,10 @@ public sealed interface BudgetDecision {
     }
 
     /**
-     * Aynı çağrı tekrarı yüzünden araç devresi açıldı ya da zaten açık.
+     * Tool circuit tripped or is already open due to repeated identical calls.
      *
-     * @param tool              devresi açık katalog araç adı
-     * @param retryAfterSeconds devrenin kapanmasına kalan süre (saniye)
+     * @param tool              catalog tool name with an open circuit
+     * @param retryAfterSeconds seconds remaining until the circuit closes
      */
     record LoopDetected(String tool, long retryAfterSeconds) implements BudgetDecision {
 
@@ -44,13 +44,13 @@ public sealed interface BudgetDecision {
         }
     }
 
-    /** Redis'e erişilemedi ve {@code on-redis-failure=deny} olduğu için çağrı reddedildi. */
+    /** Call was denied because Redis was unreachable and {@code on-redis-failure=deny}. */
     record Unavailable() implements BudgetDecision {
 
         public static final Unavailable INSTANCE = new Unavailable();
     }
 
-    /** İstek meta verisindeki {@code vetogate/tokens} değeri geçersiz. */
+    /** The {@code vetogate/tokens} value in request metadata is invalid. */
     record InvalidTokenDeclaration() implements BudgetDecision {
 
         public static final InvalidTokenDeclaration INSTANCE = new InvalidTokenDeclaration();

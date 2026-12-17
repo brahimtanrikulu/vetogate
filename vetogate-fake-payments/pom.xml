@@ -12,7 +12,7 @@
 
     <artifactId>vetogate-fake-payments</artifactId>
     <name>Vetogate :: Fake Payments MCP</name>
-    <description>Demo ve test için sahte ödeme MCP sunucusu</description>
+    <description>Fake payments MCP server for demos and tests</description>
 
     <dependencies>
         <dependency>
@@ -32,7 +32,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <!-- Ana jar düz kalsın; gateway testleri bu modülü bağımlılık olarak kullanıyor. -->
+                    <!-- Keep the main jar plain; gateway tests depend on this module. -->
                     <classifier>exec</classifier>
                 </configuration>
             </plugin>

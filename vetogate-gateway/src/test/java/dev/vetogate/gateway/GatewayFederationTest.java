@@ -36,12 +36,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Faz 1: ajan → gateway → iki upstream, uçtan uca MCP 2026-07-28 ile.
+ * Phase 1: end-to-end agent → gateway → two upstreams over MCP 2026-07-28.
  * <ul>
- * <li>{@code payments}: HTTP upstream (aynı JVM'de sahte ödeme sunucusu).</li>
- * <li>{@code db}: stdio upstream (gateway'in başlattığı ayrı JVM'de sahte veritabanı).</li>
+ * <li>{@code payments}: HTTP upstream (fake payments server in the same JVM).</li>
+ * <li>{@code db}: stdio upstream (fake database in a separate JVM spawned by the gateway).</li>
  * </ul>
- * Ajan gerçek bir modern MCP istemcisidir ve gateway'e JWT ile bağlanır.
+ * The agent uses a real modern MCP client authenticating to the gateway with a JWT.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -113,7 +113,7 @@ class GatewayFederationTest {
                     .call();
 
             assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(result)).contains("ACC-1 bakiye: 1500.00");
+            assertThat(text(result)).contains("ACC-1 balance: 1500.00");
         }
 
         @Test
@@ -123,7 +123,7 @@ class GatewayFederationTest {
                     .call();
 
             assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(result)).contains("C-1: Demo Müşteri Bir");
+            assertThat(text(result)).contains("C-1: Demo Customer One");
         }
 
         @Test
@@ -154,7 +154,7 @@ class GatewayFederationTest {
                     .arguments(Map.of("customerId", "C-2"))
                     .call();
             assertThat(read.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(read)).contains("C-2: Demo Müşteri İki");
+            assertThat(text(read)).contains("C-2: Demo Customer Two");
         }
 
         @Test
@@ -175,7 +175,7 @@ class GatewayFederationTest {
                     .arguments(Map.of("accountId", "ACC-1"))
                     .call();
             assertThat(balance.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(balance)).contains("ACC-1 bakiye: 1500.00");
+            assertThat(text(balance)).contains("ACC-1 balance: 1500.00");
         }
 
         @Test
@@ -185,7 +185,7 @@ class GatewayFederationTest {
                     .call();
 
             assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(result)).contains("İade yapıldı: ACC-2");
+            assertThat(text(result)).contains("Refund processed: ACC-2");
         }
 
         @ParameterizedTest
@@ -195,7 +195,7 @@ class GatewayFederationTest {
                 McpSchema.CallToolResult result = agent().tool(name).arguments(Map.of()).call();
                 assertThat(result.isError()).isTrue();
             });
-            // Protokol hatası da kabul: önemli olan çağrının upstream'e gitmemesi.
+            // Protocol errors are also acceptable: what matters is that the call never reaches an upstream.
             if (error instanceof AssertionError assertion) {
                 throw assertion;
             }
@@ -297,7 +297,7 @@ class GatewayFederationTest {
                 .build();
     }
 
-    /** Ham bir {@code server/discover} isteği; başlıkları ve durum kodunu görmek için. */
+    /** Raw {@code server/discover} request for inspecting headers and status codes. */
     private HttpResponse<String> post(String token, Map<String, String> extraHeaders)
             throws IOException, InterruptedException {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + gatewayPort + "/mcp"))

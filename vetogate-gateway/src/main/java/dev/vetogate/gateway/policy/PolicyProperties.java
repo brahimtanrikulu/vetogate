@@ -4,10 +4,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Politika ve schema pinning ayarları ({@code vetogate.policy}).
+ * Policy and schema pinning settings ({@code vetogate.policy}).
  *
- * @param location    policy YAML dosyasının Spring {@code Resource} konumu ({@code classpath:...} ya da {@code file:...})
- * @param onPinChange araç şeması değiştiğinde yapılacak işlem ({@code block} ya da {@code high})
+ * @param location    Spring {@code Resource} location of the policy YAML file ({@code classpath:...} or {@code file:...})
+ * @param onPinChange action to take when a tool schema changes ({@code block} or {@code high})
  */
 @ConfigurationProperties("vetogate.policy")
 public record PolicyProperties(

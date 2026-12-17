@@ -12,11 +12,11 @@ import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Kanonik JSON serileştirme ve SHA-256 özet yardımcısı.
+ * Canonical JSON serialization and SHA-256 hashing utility.
  * <p>
- * Schema pinning ({@code ToolPinRegistry}) ve döngü kesici parametre özeti aynı
- * kanonikleştirmeyi kullanır: alan ve harita anahtarları alfabetik sıralanır, {@code null}
- * alanlar atlanır.
+ * Schema pinning ({@code ToolPinRegistry}) and loop breaker argument digests share the same
+ * canonicalization: fields and map keys are sorted alphabetically and {@code null} fields
+ * are omitted.
  */
 public final class CanonicalHash {
 
@@ -31,7 +31,7 @@ public final class CanonicalHash {
     private CanonicalHash() {
     }
 
-    /** Verilen nesnenin kanonik JSON baytlarının 64 karakterlik küçük harf SHA-256 özetini döner. */
+    /** Returns the 64-character lowercase SHA-256 digest of the object's canonical JSON bytes. */
     public static String sha256Json(Object value) {
         Objects.requireNonNull(value, "value");
         return sha256Hex(CANONICAL_JSON.writeValueAsBytes(value));
@@ -43,21 +43,21 @@ public final class CanonicalHash {
         return CANONICAL_JSON.writeValueAsString(value);
     }
 
-    /** UTF-8 metnin 64 karakterlik küçük harf SHA-256 özetini döner. */
+    /** Returns the 64-character lowercase SHA-256 digest of the UTF-8 string. */
     public static String sha256Hex(String text) {
         Objects.requireNonNull(text, "text");
         return sha256Hex(text.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** UTF-8 metnin SHA-256 özetinin ilk {@code hexLength} karakterini döner. */
+    /** Returns the first {@code hexLength} characters of the UTF-8 string's SHA-256 digest. */
     public static String sha256Prefix(String text, int hexLength) {
         if (hexLength <= 0 || hexLength > 64) {
-            throw new IllegalArgumentException("hexLength 1 ile 64 arasında olmalı");
+            throw new IllegalArgumentException("hexLength must be between 1 and 64");
         }
         return sha256Hex(text).substring(0, hexLength);
     }
 
-    /** Bayt dizisinin 64 karakterlik küçük harf SHA-256 özetini döner. */
+    /** Returns the 64-character lowercase SHA-256 digest of the byte array. */
     public static String sha256Hex(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
         try {
@@ -65,7 +65,7 @@ public final class CanonicalHash {
             return HexFormat.of().formatHex(digest);
         }
         catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algoritması bulunamadı", e);
+            throw new IllegalStateException("SHA-256 algorithm not available", e);
         }
     }
 }

@@ -49,9 +49,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * Faz 3a uçtan uca insan onayı (HITL) akış testleri: PENDING, senkron bekleme,
- * {@code gateway.check_approval}, idempotency, görevler ayrılığı, yetki, red,
- * süre dolumu, ajan izolasyonu ve argüman sabitliği.
+ * Phase 3a end-to-end human-in-the-loop (HITL) approval flow tests: PENDING, synchronous wait,
+ * {@code gateway.check_approval}, idempotency, separation of duties, authorization, rejection,
+ * expiration, agent isolation, and argument immutability.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -111,10 +111,10 @@ class ApprovalFlowTest {
                 .arguments(Map.of("approval_id", approvalId))
                 .call();
         assertThat(checkPending.isError()).isNotEqualTo(Boolean.TRUE);
-        assertThat(text(checkPending)).contains("Onay bekleniyor").contains(approvalId);
+        assertThat(text(checkPending)).contains("Approval pending").contains(approvalId);
         assertThat(structured(checkPending).get("status")).isEqualTo("PENDING");
 
-        assertThat(balance(gatewayPort, "ACC-PENDING")).contains("Hesap bulunamadı: ACC-PENDING");
+        assertThat(balance(gatewayPort, "ACC-PENDING")).contains("Account not found: ACC-PENDING");
     }
 
     @Test
@@ -125,7 +125,7 @@ class ApprovalFlowTest {
         String approvalId = extractApprovalId(pending);
 
         HttpResponse<String> approveResponse = post(gatewayPort, "/api/approvals/" + approvalId + "/approve",
-                TestTokens.approver("mehmet"), "{\"reason\":\"Uygun görüldü\"}");
+                TestTokens.approver("mehmet"), "{\"reason\":\"Looks good\"}");
         assertThat(approveResponse.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(approveResponse.body()).get("status").asString()).isEqualTo("APPROVED");
 
@@ -133,9 +133,9 @@ class ApprovalFlowTest {
                 .arguments(Map.of("approval_id", approvalId))
                 .call();
         assertThat(executed.isError()).isNotEqualTo(Boolean.TRUE);
-        assertThat(text(executed)).contains("İade yapıldı: ACC-CHECK 1500.0");
+        assertThat(text(executed)).contains("Refund processed: ACC-CHECK 1500.0");
 
-        assertThat(balance(gatewayPort, "ACC-CHECK")).contains("ACC-CHECK bakiye: 1500.0");
+        assertThat(balance(gatewayPort, "ACC-CHECK")).contains("ACC-CHECK balance: 1500.0");
     }
 
     @Test
@@ -173,7 +173,7 @@ class ApprovalFlowTest {
             }
         }
 
-        // Eşzamanlı çağrılardan sonra bir kez daha çağır: saklı aynı sonucu dönmeli.
+        // Poll once more after concurrent calls: must return the same stored result.
         McpSchema.CallToolResult followUp = agent(gatewayPort, "test-agent").tool("gateway.check_approval")
                 .arguments(Map.of("approval_id", approvalId))
                 .call();
@@ -190,13 +190,13 @@ class ApprovalFlowTest {
                 .collect(Collectors.toSet());
         assertThat(refundIds).hasSize(1);
 
-        // Yürütme sırasında gelen eşzamanlı çağrılar yalnız "yürütülüyor" hatası dönebilir.
+        // Concurrent calls arriving mid-execution may only return the "currently executing" error.
         results.stream()
                 .filter(r -> Boolean.TRUE.equals(r.isError()))
-                .forEach(r -> assertThat(text(r)).contains("yürütülüyor"));
+                .forEach(r -> assertThat(text(r)).contains("currently executing"));
 
-        // Bakiye 3000 * 5 değil, tam bir kez 3000.0 artmış olmalı.
-        assertThat(balance(gatewayPort, "ACC-IDEMP")).contains("ACC-IDEMP bakiye: 3000.0");
+        // Balance must increase by 3000.0 exactly once, not 3000 * 5.
+        assertThat(balance(gatewayPort, "ACC-IDEMP")).contains("ACC-IDEMP balance: 3000.0");
     }
 
     @Test
@@ -210,10 +210,10 @@ class ApprovalFlowTest {
         HttpResponse<String> ayseApprove = post(gatewayPort, "/api/approvals/" + approvalId + "/approve",
                 TestTokens.approver("ayse"), "{}");
         assertThat(ayseApprove.statusCode()).isEqualTo(403);
-        assertThat(JSON.readTree(ayseApprove.body()).get("detail").asString()).contains("Görevler ayrılığı");
+        assertThat(JSON.readTree(ayseApprove.body()).get("detail").asString()).contains("Separation of duties");
 
         HttpResponse<String> ayseReject = post(gatewayPort, "/api/approvals/" + approvalId + "/reject",
-                TestTokens.approver("ayse"), "{\"reason\":\"kendim reddediyorum\"}");
+                TestTokens.approver("ayse"), "{\"reason\":\"rejecting my own request\"}");
         assertThat(ayseReject.statusCode()).isEqualTo(403);
 
         HttpResponse<String> agentApprove = post(gatewayPort, "/api/approvals/" + approvalId + "/approve",
@@ -221,11 +221,11 @@ class ApprovalFlowTest {
         assertThat(agentApprove.statusCode()).isEqualTo(403);
 
         HttpResponse<String> agentReject = post(gatewayPort, "/api/approvals/" + approvalId + "/reject",
-                TestTokens.approver("test-agent"), "{\"reason\":\"ajan reddi\"}");
+                TestTokens.approver("test-agent"), "{\"reason\":\"agent rejection\"}");
         assertThat(agentReject.statusCode()).isEqualTo(403);
 
         HttpResponse<String> mehmetApprove = post(gatewayPort, "/api/approvals/" + approvalId + "/approve",
-                TestTokens.approver("mehmet"), "{\"reason\":\"Bağımsız onay\"}");
+                TestTokens.approver("mehmet"), "{\"reason\":\"Independent approval\"}");
         assertThat(mehmetApprove.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(mehmetApprove.body()).get("status").asString()).isEqualTo("APPROVED");
     }
@@ -256,18 +256,18 @@ class ApprovalFlowTest {
         HttpResponse<String> withoutReason = post(gatewayPort, "/api/approvals/" + approvalId + "/reject",
                 TestTokens.approver("mehmet"), "{}");
         assertThat(withoutReason.statusCode()).isEqualTo(400);
-        assertThat(JSON.readTree(withoutReason.body()).get("detail").asString()).contains("gerekçe");
+        assertThat(JSON.readTree(withoutReason.body()).get("detail").asString()).contains("reason");
 
         HttpResponse<String> blankReason = post(gatewayPort, "/api/approvals/" + approvalId + "/reject",
                 TestTokens.approver("mehmet"), "{\"reason\":\"   \"}");
         assertThat(blankReason.statusCode()).isEqualTo(400);
 
         HttpResponse<String> rejected = post(gatewayPort, "/api/approvals/" + approvalId + "/reject",
-                TestTokens.approver("mehmet"), "{\"reason\":\"Bütçe limiti aşıldı\"}");
+                TestTokens.approver("mehmet"), "{\"reason\":\"Budget limit exceeded\"}");
         assertThat(rejected.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(rejected.body()).get("status").asString()).isEqualTo("REJECTED");
 
-        // Reddedilmiş kaydı tekrar onaylama -> 409 Conflict.
+        // Attempting to approve an already rejected record -> 409 Conflict.
         HttpResponse<String> approveAfterReject = post(gatewayPort, "/api/approvals/" + approvalId + "/approve",
                 TestTokens.approver("mehmet"), "{}");
         assertThat(approveAfterReject.statusCode()).isEqualTo(409);
@@ -277,9 +277,9 @@ class ApprovalFlowTest {
                 .arguments(Map.of("approval_id", approvalId))
                 .call();
         assertThat(checked.isError()).isTrue();
-        assertThat(text(checked)).contains("Bütçe limiti aşıldı");
+        assertThat(text(checked)).contains("Budget limit exceeded");
 
-        assertThat(balance(gatewayPort, "ACC-REJECT")).contains("Hesap bulunamadı: ACC-REJECT");
+        assertThat(balance(gatewayPort, "ACC-REJECT")).contains("Account not found: ACC-REJECT");
     }
 
     @Test
@@ -293,13 +293,13 @@ class ApprovalFlowTest {
                 .arguments(Map.of("approval_id", approvalId))
                 .call();
         assertThat(otherCheck.isError()).isTrue();
-        assertThat(text(otherCheck)).contains("Onay bulunamadı");
+        assertThat(text(otherCheck)).contains("Approval not found");
 
         McpSchema.CallToolResult badUuid = agent(gatewayPort, "test-agent").tool("gateway.check_approval")
                 .arguments(Map.of("approval_id", "not-a-uuid"))
                 .call();
         assertThat(badUuid.isError()).isTrue();
-        assertThat(text(badUuid)).contains("Onay bulunamadı");
+        assertThat(text(badUuid)).contains("Approval not found");
     }
 
     @Test
@@ -313,15 +313,15 @@ class ApprovalFlowTest {
                 TestTokens.approver("mehmet"), "{}");
         assertThat(approved.statusCode()).isEqualTo(200);
 
-        // Ajan check_approval çağrısında farklı hesap/tutar göndermeye çalışsa bile yok sayılır.
+        // Even if the agent tries to pass a different account/amount to check_approval, they are ignored.
         McpSchema.CallToolResult executed = agent(gatewayPort, "test-agent").tool("gateway.check_approval")
                 .arguments(Map.of("approval_id", approvalId, "accountId", "ACC-HACK", "amount", 999999))
                 .call();
         assertThat(executed.isError()).isNotEqualTo(Boolean.TRUE);
-        assertThat(text(executed)).contains("İade yapıldı: ACC-ARGS 1234.0");
+        assertThat(text(executed)).contains("Refund processed: ACC-ARGS 1234.0");
 
-        assertThat(balance(gatewayPort, "ACC-ARGS")).contains("ACC-ARGS bakiye: 1234.0");
-        assertThat(balance(gatewayPort, "ACC-HACK")).contains("Hesap bulunamadı: ACC-HACK");
+        assertThat(balance(gatewayPort, "ACC-ARGS")).contains("ACC-ARGS balance: 1234.0");
+        assertThat(balance(gatewayPort, "ACC-HACK")).contains("Account not found: ACC-HACK");
     }
 
     @Nested
@@ -338,7 +338,7 @@ class ApprovalFlowTest {
                             .arguments(Map.of("accountId", "ACC-SYNC", "amount", 2500))
                             .call());
 
-            // PENDING kaydı veritabanına düşer düşmez onaycı REST ile onaylar.
+            // Approve via REST as soon as the PENDING record appears in the database.
             String[] foundId = new String[1];
             Awaitility.await()
                     .atMost(Duration.ofSeconds(4))
@@ -360,13 +360,13 @@ class ApprovalFlowTest {
                     });
 
             HttpResponse<String> approveResponse = post(syncPort, "/api/approvals/" + foundId[0] + "/approve",
-                    TestTokens.approver("mehmet"), "{\"reason\":\"Hızlı onay\"}");
+                    TestTokens.approver("mehmet"), "{\"reason\":\"Fast approval\"}");
             assertThat(approveResponse.statusCode()).isEqualTo(200);
 
             McpSchema.CallToolResult firstCallResult = callFuture.get(10, TimeUnit.SECONDS);
             assertThat(firstCallResult.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(firstCallResult)).contains("İade yapıldı: ACC-SYNC 2500.0");
-            assertThat(balance(syncPort, "ACC-SYNC")).contains("ACC-SYNC bakiye: 2500.0");
+            assertThat(text(firstCallResult)).contains("Refund processed: ACC-SYNC 2500.0");
+            assertThat(balance(syncPort, "ACC-SYNC")).contains("ACC-SYNC balance: 2500.0");
         }
     }
 
@@ -411,9 +411,9 @@ class ApprovalFlowTest {
                     .arguments(Map.of("approval_id", approvalId))
                     .call();
             assertThat(checkExpired.isError()).isTrue();
-            assertThat(text(checkExpired)).contains("süresi doldu");
+            assertThat(text(checkExpired)).contains("Approval expired");
 
-            assertThat(balance(expiryPort, "ACC-EXPIRY")).contains("Hesap bulunamadı: ACC-EXPIRY");
+            assertThat(balance(expiryPort, "ACC-EXPIRY")).contains("Account not found: ACC-EXPIRY");
         }
     }
 
@@ -476,7 +476,7 @@ class ApprovalFlowTest {
     private static String extractRefundId(McpSchema.CallToolResult result) {
         String content = text(result);
         Matcher matcher = REFUND_ID.matcher(content);
-        assertThat(matcher.find()).as("İade kimliği bekleniyordu: %s", content).isTrue();
+        assertThat(matcher.find()).as("Expected refund ID in: %s", content).isTrue();
         return matcher.group(1);
     }
 

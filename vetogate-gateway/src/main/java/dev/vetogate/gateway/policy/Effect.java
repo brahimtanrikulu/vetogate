@@ -1,6 +1,6 @@
 package dev.vetogate.gateway.policy;
 
-/** Politika kuralının ya da kararının sonucu. */
+/** Outcome of a policy rule or decision. */
 public enum Effect {
     ALLOW,
     DENY

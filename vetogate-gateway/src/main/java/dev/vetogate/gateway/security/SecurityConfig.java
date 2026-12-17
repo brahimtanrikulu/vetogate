@@ -40,19 +40,19 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import org.springframework.web.servlet.function.ServerRequest;
 
 /**
- * Ajan kimliği: her istek geçerli bir JWT taşımalı (deny-by-default).
+ * Agent identity enforcement: every request must carry a valid JWT (deny-by-default).
  * <p>
- * Yalnız onay ekranı statik kaynakları ({@code /approvals/**}, GET/HEAD), UI yapılandırma
- * ucu ({@code GET /api/ui/config}) ve açıksa yerel geliştirici girişi ({@code POST /api/dev/token})
- * token istemez.
+ * Only approval UI static assets ({@code /approvals/**}, GET/HEAD), the UI configuration
+ * endpoint ({@code GET /api/ui/config}), and local dev login ({@code POST /api/dev/token}) when
+ * enabled do not require a token.
  * <p>
- * JWT çözücü iki yoldan gelir:
+ * The JWT decoder comes from one of two sources:
  * <ul>
- * <li>Üretim: Spring Boot'un standart ayarları ({@code issuer-uri}, {@code jwk-set-uri},
- * {@code audiences}). {@link #agentClaimValidator} Boot'un çözücüsüne de eklenir.</li>
- * <li>Yerel geliştirme: {@code vetogate.security.dev-hmac-secret} (HS256).</li>
+ * <li>Production: Spring Boot's standard properties ({@code issuer-uri}, {@code jwk-set-uri},
+ * {@code audiences}). {@link #agentClaimValidator} is also attached to Boot's decoder.</li>
+ * <li>Local development: {@code vetogate.security.dev-hmac-secret} (HS256).</li>
  * </ul>
- * İkisi de yoksa uygulama başlamaz.
+ * Startup fails if neither is configured.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -67,16 +67,15 @@ public class SecurityConfig {
 
     private static final String AUDIT_AUTHORITY = "SCOPE_vetogate:audit";
 
-    // Angular bileşen stillerini çalışma zamanında <style> olarak eklediği için
-    // style-src 'unsafe-inline' gerekir.
+    // Angular injects component styles as runtime <style> elements, requiring style-src 'unsafe-inline'.
     private static final String UI_CSP = "default-src 'self'; script-src 'self'; "
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
             + "connect-src 'self'; object-src 'none'; base-uri 'self'; "
             + "form-action 'self'; frame-ancestors 'none'";
 
     /**
-     * Onay ekranı statik kaynakları ve SPA yolları ({@code /approvals/**}).
-     * Statik dosyalar veri içermez; yalnız GET/HEAD açıktır, POST vb. reddedilir.
+     * Approval UI static assets and SPA routes ({@code /approvals/**}).
+     * Static files contain no sensitive data; only GET/HEAD are permitted, POST etc. are denied.
      */
     @Bean
     @Order(1)
@@ -100,8 +99,8 @@ public class SecurityConfig {
     }
 
     /**
-     * Token gerektirmeyen UI yapılandırma ucu ve (yalnız açıksa) yerel geliştirici girişi.
-     * API yanıtlarına UI CSP başlıkları eklenmez ve {@link CallerContextFilter} çalışmaz.
+     * Public UI configuration endpoint and (only when enabled) local dev login.
+     * UI CSP headers are not applied to API responses and {@link CallerContextFilter} is skipped.
      */
     @Bean
     @Order(2)
@@ -141,12 +140,12 @@ public class SecurityConfig {
                         title = "Forbidden";
                     }
                     else if (uri.startsWith("/api/circuits")) {
-                        detail = "Bu işlem için yönetici yetkisi (vetogate:admin) gerekli";
-                        title = "Yetkisiz işlem";
+                        detail = "Admin permission (vetogate:admin) is required for this operation";
+                        title = "Forbidden";
                     }
                     else {
-                        detail = "Bu işlem için onay yetkisi (vetogate:approve) gerekli";
-                        title = "Yetkisiz işlem";
+                        detail = "Approval permission (vetogate:approve) is required for this operation";
+                        title = "Forbidden";
                     }
                     ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
                     problem.setTitle(title);
@@ -156,13 +155,13 @@ public class SecurityConfig {
                     jsonMapper.writeValue(response.getOutputStream(), problem);
                 }))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // Bearer token'lı, durumsuz API: tarayıcı çerezi yok, CSRF koruması gereksiz.
+                // Stateless bearer-token API: no browser cookies, CSRF protection is unnecessary.
                 .csrf(csrf -> csrf.disable())
                 .addFilterAfter(new CallerContextFilter(properties), AuthorizationFilter.class)
                 .build();
     }
 
-    /** Ajan kimliği claim'i olmayan token geçersizdir (401). */
+    /** Tokens without an agent identity claim are rejected (401). */
     @Bean
     OAuth2TokenValidator<Jwt> agentClaimValidator(AgentIdentityProperties properties) {
         String claim = properties.claims().agent();
@@ -171,11 +170,11 @@ public class SecurityConfig {
             return agent != null && !agent.isBlank()
                     ? OAuth2TokenValidatorResult.success()
                     : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
-                            "Token'da ajan kimliği yok: '" + claim + "' claim'i gerekli", null));
+                            "Missing agent identity in token: '" + claim + "' claim is required", null));
         };
     }
 
-    /** Doğrulanmış çağıranı HTTP isteğinden MCP isteğinin bağlamına taşır. */
+    /** Extracts the verified caller from the HTTP request into the MCP transport context. */
     @Bean
     McpTransportContextExtractor<ServerRequest> callerContextExtractor() {
         return request -> request.attribute(CallerContext.KEY)
@@ -189,10 +188,10 @@ public class SecurityConfig {
     JwtDecoder devJwtDecoder(AgentIdentityProperties properties, OAuth2TokenValidator<Jwt> agentClaimValidator) {
         byte[] secret = properties.devHmacSecret().getBytes(StandardCharsets.UTF_8);
         if (secret.length < MIN_DEV_SECRET_BYTES) {
-            throw new IllegalStateException("vetogate.security.dev-hmac-secret en az " + MIN_DEV_SECRET_BYTES
-                    + " bayt olmalı");
+            throw new IllegalStateException("vetogate.security.dev-hmac-secret must be at least "
+                    + MIN_DEV_SECRET_BYTES + " bytes");
         }
-        log.warn("Yerel geliştirme JWT çözücüsü (HS256) etkin. Üretimde issuer-uri ya da jwk-set-uri kullanın.");
+        log.warn("Local development JWT decoder (HS256) is active. Use issuer-uri or jwk-set-uri in production.");
         NimbusJwtDecoder decoder = NimbusJwtDecoder
                 .withSecretKey(new SecretKeySpec(secret, "HmacSHA256"))
                 .macAlgorithm(MacAlgorithm.HS256)

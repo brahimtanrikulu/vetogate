@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.mock.env.MockEnvironment;
 
-/** Yanlış yapılandırma uygulamayı başlatmamalı. */
+/** Invalid configuration must prevent application startup. */
 class ConfigValidationTest {
 
     private static final Upstream HTTP = new Upstream(URI.create("http://localhost:8081/mcp"), null, null, null);
@@ -37,8 +37,8 @@ class ConfigValidationTest {
         var both = new Upstream(URI.create("http://localhost/mcp"), "java", null, null);
         var neither = new Upstream(null, null, null, null);
 
-        assertThatThrownBy(() -> new UpstreamProperties(Map.of("x", both))).hasMessageContaining("tam olarak biri");
-        assertThatThrownBy(() -> new UpstreamProperties(Map.of("x", neither))).hasMessageContaining("tam olarak biri");
+        assertThatThrownBy(() -> new UpstreamProperties(Map.of("x", both))).hasMessageContaining("exactly one");
+        assertThatThrownBy(() -> new UpstreamProperties(Map.of("x", neither))).hasMessageContaining("exactly one");
     }
 
     @Test
@@ -46,7 +46,7 @@ class ConfigValidationTest {
         for (String bad : List.of("pay.ments", "Payments", "1db", "", "a".repeat(33))) {
             assertThatThrownBy(() -> new UpstreamProperties(Map.of(bad, HTTP)))
                     .as(bad)
-                    .hasMessageContaining("Geçersiz upstream adı");
+                    .hasMessageContaining("Invalid upstream name");
         }
     }
 
@@ -139,11 +139,11 @@ class ConfigValidationTest {
 
         assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(-1, Duration.ZERO, 0))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("negatif");
+                .hasMessageContaining("negative");
 
         assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(0, Duration.ofSeconds(-1), 0))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("negatif");
+                .hasMessageContaining("negative");
 
         assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(0, Duration.ofNanos(500), 0))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -151,7 +151,7 @@ class ConfigValidationTest {
 
         assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(0, Duration.ZERO, -10))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("negatif");
+                .hasMessageContaining("negative");
 
         assertThatThrownBy(() -> new BudgetProperties.Loop(Duration.ofSeconds(60), 1, Duration.ofMinutes(5)))
                 .isInstanceOf(IllegalArgumentException.class)

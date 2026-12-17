@@ -1,6 +1,6 @@
 package dev.vetogate.gateway.approval;
 
-/** Bir insan onayı kaydının yaşam döngüsü durumu. */
+/** Lifecycle status of a human approval record. */
 public enum ApprovalStatus {
     PENDING,
     APPROVED,

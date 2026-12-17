@@ -12,7 +12,7 @@
 
     <artifactId>vetogate-fake-db</artifactId>
     <name>Vetogate :: Fake DB MCP</name>
-    <description>Demo ve test için sahte müşteri veritabanı MCP sunucusu (HTTP ya da stdio)</description>
+    <description>Fake customer database MCP server for demos and tests (HTTP or stdio)</description>
 
     <dependencies>
         <dependency>
@@ -32,7 +32,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <!-- Ana jar düz kalsın; gateway testleri bu modülü bağımlılık olarak kullanıyor. -->
+                    <!-- Keep the main jar plain; gateway tests depend on this module. -->
                     <classifier>exec</classifier>
                 </configuration>
             </plugin>

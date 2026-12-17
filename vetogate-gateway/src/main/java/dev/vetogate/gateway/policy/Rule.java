@@ -5,16 +5,16 @@ import java.util.List;
 import dev.vetogate.gateway.security.CallerContext;
 
 /**
- * Derlenmiş tek bir politika kuralı.
+ * A single compiled policy rule.
  *
- * @param id          benzersiz kural kimliği ({@code [a-z0-9-]+})
- * @param description isteğe bağlı açıklama
- * @param tools       en az bir katalog araç adı glob'u
- * @param agents      ajan kimliği glob'ları (varsayılan {@code ["*"]})
- * @param users       kullanıcı ({@code onBehalfOf}) glob'ları (varsayılan {@code ["*"]})
- * @param when        tümü doğru olması gereken parametre koşulları
- * @param effect      {@link Effect#ALLOW} ya da {@link Effect#DENY}
- * @param risk        açıkça belirtilmiş risk; belirtilmediyse {@code null}
+ * @param id          unique rule ID ({@code [a-z0-9-]+})
+ * @param description optional description
+ * @param tools       at least one catalog tool name glob
+ * @param agents      agent ID globs (defaults to {@code ["*"]})
+ * @param users       user ({@code onBehalfOf}) globs (defaults to {@code ["*"]})
+ * @param when        argument conditions that must all evaluate to true
+ * @param effect      {@link Effect#ALLOW} or {@link Effect#DENY}
+ * @param risk        explicitly configured risk, or {@code null} if unspecified
  */
 record Rule(
         String id,
@@ -33,7 +33,7 @@ record Rule(
         when = List.copyOf(when);
     }
 
-    /** Araç adı, ajan kimliği ve kullanıcı glob'larının tümü eşleşiyor mu? */
+    /** Returns whether the tool name, agent ID, and user globs all match. */
     boolean matchesTarget(CallerContext caller, String toolName) {
         return matchesAny(tools, toolName)
                 && matchesAny(agents, caller.agentId())

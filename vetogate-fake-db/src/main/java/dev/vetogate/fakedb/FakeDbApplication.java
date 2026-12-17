@@ -6,10 +6,10 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Demo ve testler için sahte müşteri veritabanı MCP sunucusu (MCP 2026-07-28).
+ * Fake customer database MCP server for demos and tests (MCP 2026-07-28).
  * <p>
- * Varsayılan olarak HTTP'de (8082) çalışır. {@code stdio} profiliyle standart
- * giriş/çıkış üzerinden konuşur; gateway onu alt süreç olarak başlatır.
+ * Runs over HTTP (8082) by default. With the {@code stdio} profile, it communicates
+ * over standard input/output; the gateway launches it as a child process.
  */
 @SpringBootApplication
 public class FakeDbApplication {
@@ -19,7 +19,7 @@ public class FakeDbApplication {
     public static void main(String[] args) {
         ConfigurableApplicationContext app = start(args);
         if (app.getEnvironment().getProperty("spring.ai.mcp.server.stdio", Boolean.class, false)) {
-            // stdio modunda süreç keep-alive ile açık kalır; onu başlatan süreç bitince kapanır.
+            // In stdio mode the process stays alive via keep-alive; it exits when its parent process terminates.
             ProcessHandle.current().parent().ifPresent(parent ->
                     parent.onExit().thenRun(() -> System.exit(SpringApplication.exit(app))));
         }

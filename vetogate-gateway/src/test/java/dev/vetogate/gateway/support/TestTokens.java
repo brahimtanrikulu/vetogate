@@ -15,7 +15,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-/** Test profiliyle ({@code application-test.yml}) aynı anahtarla HS256 token üretir. */
+/** Issues HS256 tokens signed with the same secret as the test profile ({@code application-test.yml}). */
 public final class TestTokens {
 
     public static final String SECRET = "test-only-hmac-secret-0123456789-abcdef";
@@ -23,12 +23,12 @@ public final class TestTokens {
     private TestTokens() {
     }
 
-    /** Geçerli token: ajan {@code agentId}, kullanıcı {@code ayse}, 5 dakika geçerli. */
+    /** Valid token: agent {@code agentId}, user {@code ayse}, valid for 5 minutes. */
     public static String agent(String agentId) {
         return agent(agentId, "ayse");
     }
 
-    /** Geçerli ajan token'ı; {@code onBehalfOf} {@code null} ise claim eklenmez. */
+    /** Valid agent token; omits the {@code on_behalf_of} claim when {@code onBehalfOf} is {@code null}. */
     public static String agent(String agentId, String onBehalfOf) {
         return token(SECRET, claims -> {
             claims.subject(agentId);
@@ -38,12 +38,12 @@ public final class TestTokens {
         });
     }
 
-    /** Onaycı token'ı: {@code scope: vetogate:approve}, {@code aud: vetogate}. */
+    /** Approver token: {@code scope: vetogate:approve}, {@code aud: vetogate}. */
     public static String approver(String sub) {
         return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:approve"));
     }
 
-    /** Yönetici token'ı: {@code scope: vetogate:admin}, {@code aud: vetogate}. */
+    /** Admin token: {@code scope: vetogate:admin}, {@code aud: vetogate}. */
     public static String admin(String sub) {
         return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:admin"));
     }

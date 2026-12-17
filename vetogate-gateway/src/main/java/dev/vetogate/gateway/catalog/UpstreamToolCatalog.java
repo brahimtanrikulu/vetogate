@@ -28,23 +28,23 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.stereotype.Component;
 
 /**
- * Upstream araç listelerinin önbelleği.
+ * Cache of upstream tool lists.
  * <p>
- * Her upstream'in listesi {@code vetogate.catalog.ttl} süresince saklanır; böylece her
- * {@code tools/call} upstream'e ek bir {@code tools/list} isteği göndermez. Ulaşılamayan
- * upstream katalogdan düşer, diğerleri çalışmaya devam eder; hata önbelleğe alınmaz.
+ * Each upstream's list is cached for {@code vetogate.catalog.ttl} so every {@code tools/call}
+ * does not trigger an extra {@code tools/list} request to the upstream. An unreachable upstream
+ * is omitted from the catalog while others continue operating; failures are not cached.
  * <p>
- * Katalog adı {@code upstream.tool} olur. MCP'nin araç adı kuralına uymayan ya da aynı
- * upstream'de tekrar eden araçlar katalogdan çıkarılır. Her fetch'te araçların parmak izi
- * {@link ToolPinRegistry} ile doğrulanır; değişen araçlar ayara göre katalogdan çıkarılır
- * ({@code block}) ya da {@link Risk#HIGH} taban riskiyle işaretlenir ({@code high}).
+ * Catalog names follow {@code upstream.tool}. Tools violating MCP naming rules or duplicated
+ * within the same upstream are excluded. On each fetch, tool fingerprints are verified via
+ * {@link ToolPinRegistry}; changed tools are either removed from the catalog ({@code block})
+ * or flagged with a {@link Risk#HIGH} pin floor ({@code high}) according to configuration.
  */
 @Component
 public class UpstreamToolCatalog {
 
     static final String SEPARATOR = ".";
 
-    /** MCP araç adı kuralı: 1-128 karakter; harf, rakam, '_', '-', '.'. */
+    /** MCP tool naming rule: 1-128 characters; letters, digits, '_', '-', '.'. */
     private static final Pattern TOOL_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
 
     private static final Logger log = LoggerFactory.getLogger(UpstreamToolCatalog.class);
@@ -74,7 +74,7 @@ public class UpstreamToolCatalog {
         this.clock = clock.orElse(Clock.systemUTC());
     }
 
-    /** Tüm upstream'lerin araçları, katalog adlarıyla, upstream sırasına göre. */
+    /** All upstream tools with their catalog names, ordered by upstream. */
     public List<McpSchema.Tool> all() {
         List<McpSchema.Tool> tools = new ArrayList<>();
         upstreams.all().keySet().forEach(upstream ->
@@ -82,7 +82,7 @@ public class UpstreamToolCatalog {
         return tools;
     }
 
-    /** Katalog adıyla tek araç; yoksa boş. */
+    /** Finds a single tool by catalog name, or empty if absent. */
     public Optional<Entry> find(String catalogName) {
         int dot = catalogName.indexOf(SEPARATOR);
         if (dot <= 0) {
@@ -96,10 +96,10 @@ public class UpstreamToolCatalog {
     }
 
     /**
-     * @param upstream     upstream adı
-     * @param upstreamName aracın upstream'deki adı
-     * @param definition   ajana gösterilen tanım (katalog adıyla)
-     * @param pinFloor     schema pin taban riski ({@link Risk#LOW} normal, {@link Risk#HIGH} değişmiş)
+     * @param upstream     upstream name
+     * @param upstreamName original tool name on the upstream
+     * @param definition   tool definition exposed to the agent (with catalog name)
+     * @param pinFloor     schema pin risk floor ({@link Risk#LOW} normal, {@link Risk#HIGH} changed)
      */
     public record Entry(String upstream, String upstreamName, McpSchema.Tool definition, Risk pinFloor) {
     }
@@ -123,11 +123,11 @@ public class UpstreamToolCatalog {
             for (McpSchema.Tool tool : listAllPages(client)) {
                 String catalogName = upstream + SEPARATOR + tool.name();
                 if (!TOOL_NAME.matcher(catalogName).matches()) {
-                    log.warn("Upstream '{}': geçersiz araç adı katalogdan çıkarıldı: '{}'", upstream, tool.name());
+                    log.warn("Upstream '{}': excluded invalid tool name from catalog: '{}'", upstream, tool.name());
                     continue;
                 }
                 if (!seen.add(catalogName)) {
-                    log.warn("Upstream '{}': tekrar eden araç adı yok sayıldı: '{}'", upstream, tool.name());
+                    log.warn("Upstream '{}': ignored duplicate tool name: '{}'", upstream, tool.name());
                     continue;
                 }
                 ToolPinRegistry.PinStatus pinStatus = pinRegistry.check(catalogName, tool);
@@ -146,7 +146,7 @@ public class UpstreamToolCatalog {
             return Optional.of(Collections.unmodifiableMap(entries));
         }
         catch (RuntimeException e) {
-            log.warn("Upstream '{}' araç listesi alınamadı, katalogdan geçici olarak düştü: {}", upstream,
+            log.warn("Failed to fetch tool list from upstream '{}', temporarily dropped from catalog: {}", upstream,
                     e.toString());
             return Optional.empty();
         }
@@ -175,7 +175,7 @@ public class UpstreamToolCatalog {
     private record Snapshot(Map<String, Entry> entries, Instant expiresAt) {
     }
 
-    /** @param ttl upstream araç listesinin önbellekte kalma süresi */
+    /** @param ttl duration to cache each upstream's tool list */
     @ConfigurationProperties("vetogate.catalog")
     public record CatalogProperties(@DefaultValue("30s") Duration ttl) {
     }

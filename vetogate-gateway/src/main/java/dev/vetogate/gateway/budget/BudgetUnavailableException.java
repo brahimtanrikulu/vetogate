@@ -1,6 +1,6 @@
 package dev.vetogate.gateway.budget;
 
-/** Redis'e ulaşılamadığında yönetim uç noktalarında 503 döndürmek için kullanılır. */
+/** Thrown to return HTTP 503 on management endpoints when Redis is unreachable. */
 public class BudgetUnavailableException extends RuntimeException {
 
     public BudgetUnavailableException(String message, Throwable cause) {

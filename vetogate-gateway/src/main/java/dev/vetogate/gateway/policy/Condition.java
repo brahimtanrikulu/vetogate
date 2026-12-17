@@ -11,11 +11,11 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Bir politika kuralındaki tek {@code when} koşulu.
+ * A single {@code when} condition inside a policy rule.
  * <p>
- * Değerlendirme üç sonuç üretir: doğru ({@link EvalResult#TRUE}), yanlış
- * ({@link EvalResult#FALSE}) ya da değerlendirilemedi ({@link EvalResult#UNEVALUABLE} —
- * eksik argüman, tip uyuşmazlığı ya da bozuk URL; fail-closed ret nedenidir).
+ * Evaluation yields three outcomes: true ({@link EvalResult#TRUE}), false
+ * ({@link EvalResult#FALSE}), or unevaluable ({@link EvalResult#UNEVALUABLE} —
+ * missing argument, type mismatch, or malformed URL; causes a fail-closed deny).
  */
 sealed interface Condition permits Condition.NumericCompare, Condition.Equality, Condition.Membership,
         Condition.RegexMatch, Condition.UrlHostIn {
@@ -90,7 +90,7 @@ sealed interface Condition permits Condition.NumericCompare, Condition.Equality,
                 case GTE -> cmp >= 0;
                 case LT -> cmp < 0;
                 case LTE -> cmp <= 0;
-                default -> throw new IllegalStateException("Beklenmeyen sayısal işlem: " + op);
+                default -> throw new IllegalStateException("Unexpected numeric operator: " + op);
             };
             return matched ? EvalResult.TRUE : EvalResult.FALSE;
         }

@@ -21,10 +21,10 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Component;
 
 /**
- * Yeni {@code PENDING} onay oluştuğunda yapılandırılmış webhook adresine asenkron bildirim gönderir.
+ * Sends an asynchronous notification to the configured webhook URL when a new {@code PENDING} approval is created.
  * <p>
- * Çağrı argümanları hassas olabileceği için webhook gövdesine <b>eklenmez</b>.
- * İstek başarısız olursa yalnız WARN loglanır; onay akışı bozulmaz.
+ * Call arguments are <b>omitted</b> from the webhook payload because they may contain sensitive data.
+ * Delivery failures are only logged at WARN level and do not disrupt the approval flow.
  */
 @Component
 public class ApprovalWebhookClient {
@@ -49,7 +49,7 @@ public class ApprovalWebhookClient {
                 .build();
     }
 
-    /** Webhook adresi tanımlıysa sanal thread üzerinde asenkron bildirim gönderir. */
+    /** Sends an asynchronous notification on a virtual thread if a webhook URL is configured. */
     public void notifyPending(Approval approval) {
         if (properties.webhookUrl() == null || properties.webhookUrl().isBlank()) {
             return;
@@ -57,7 +57,7 @@ public class ApprovalWebhookClient {
         Thread.startVirtualThread(() -> deliver(approval));
     }
 
-    /** Testlerden de çağrılabilen senkron gönderim; hatalar yakalanır ve WARN loglanır. */
+    /** Synchronous delivery (also callable from tests); errors are caught and logged at WARN level. */
     void deliver(Approval approval) {
         String url = properties.webhookUrl();
         if (url == null || url.isBlank()) {
@@ -88,16 +88,16 @@ public class ApprovalWebhookClient {
 
             HttpResponse<Void> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.discarding());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("Onay webhook'u başarısız HTTP kodu döndü: approval_id={} status={} url={}",
+                log.warn("Approval webhook returned non-2xx HTTP status: approval_id={} status={} url={}",
                         approval.id(), response.statusCode(), url);
             }
         }
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("Onay webhook'u kesildi: approval_id={} url={}", approval.id(), url);
+            log.warn("Approval webhook interrupted: approval_id={} url={}", approval.id(), url);
         }
         catch (Exception e) {
-            log.warn("Onay webhook'u gönderilemedi: approval_id={} url={} hata={}",
+            log.warn("Failed to deliver approval webhook: approval_id={} url={} error={}",
                     approval.id(), url, e.toString());
         }
     }

@@ -15,11 +15,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Her HTTP isteğine gateway'in ürettiği bir korelasyon kimliği verir.
+ * Assigns a gateway-generated correlation ID to every HTTP request.
  * <p>
- * Güvenlik filtrelerinden önce çalışır; reddedilen (401) isteklerde de kimlik vardır.
- * İstemcinin gönderdiği değere güvenilmez: kimliği her zaman gateway üretir.
- * Kimlik yanıta, loglara ({@code correlation_id}) ve upstream isteğine taşınır.
+ * Runs before security filters so rejected (401) requests also receive an ID.
+ * Client-supplied values are never trusted: the gateway always generates the ID.
+ * The ID is propagated to the response, logs ({@code correlation_id}), and upstream requests.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)

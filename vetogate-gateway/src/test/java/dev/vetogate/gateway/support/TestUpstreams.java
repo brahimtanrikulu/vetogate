@@ -17,17 +17,17 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Testlerdeki sahte upstream'ler.
+ * Fake upstreams for tests.
  * <ul>
- * <li>fake-payments: aynı JVM'de, HTTP üzerinden.</li>
- * <li>fake-db: gateway'in alt süreç olarak başlattığı ayrı bir JVM, stdio üzerinden.</li>
+ * <li>fake-payments: in the same JVM, over HTTP.</li>
+ * <li>fake-db: in a separate JVM spawned by the gateway as a child process, over stdio.</li>
  * </ul>
  */
 public final class TestUpstreams {
 
     /**
-     * Sahte sunucular kimlik ve veritabanı istemez. Testte gateway'in güvenlik, JDBC ve
-     * Flyway kütüphaneleri aynı classpath'te olduğu için onların otomatik yapılandırması kapatılır.
+     * Fake servers do not require authentication or a database. Because the gateway's security,
+     * JDBC, and Flyway libraries share the test classpath, their auto-configurations are excluded.
      */
     public static final String NO_SECURITY = "--spring.autoconfigure.exclude="
             + "org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration,"
@@ -44,7 +44,7 @@ public final class TestUpstreams {
     private TestUpstreams() {
     }
 
-    /** fake-payments'ı rastgele portta başlatır; gelen korelasyon başlıklarını kaydeder. */
+    /** Starts fake-payments on a random port and records incoming correlation headers. */
     public static ConfigurableApplicationContext startPayments() {
         return new SpringApplicationBuilder(FakePaymentsApplication.class, HeaderRecorder.class)
                 .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
@@ -55,7 +55,7 @@ public final class TestUpstreams {
         return "http://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/mcp";
     }
 
-    /** fake-db'yi stdio modunda başlatan komut: bu JVM'in java'sı ve classpath'i. */
+    /** Command to launch fake-db in stdio mode using the current JVM's java executable and classpath. */
     public static String javaCommand() {
         return ProcessHandle.current().info().command().orElse("java");
     }
@@ -65,7 +65,7 @@ public final class TestUpstreams {
                 "--spring.profiles.active=stdio", NO_SECURITY, NO_DOCKER_COMPOSE);
     }
 
-    /** Upstream'e gelen {@code X-Correlation-Id} değerleri. */
+    /** {@code X-Correlation-Id} values received by the upstream. */
     public static final class SeenCorrelationIds {
 
         private final List<String> values = new CopyOnWriteArrayList<>();
@@ -79,7 +79,7 @@ public final class TestUpstreams {
         }
     }
 
-    /** Bilerek {@code @Configuration} değil: gateway testinin bileşen taramasına girmez. */
+    /** Intentionally not annotated with {@code @Configuration} so gateway component scanning ignores it. */
     static class HeaderRecorder {
 
         @Bean

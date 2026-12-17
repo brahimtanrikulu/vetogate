@@ -14,14 +14,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Upstream araç tanımlarının SHA-256 parmak izlerini (schema pinning) izler.
+ * Tracks SHA-256 fingerprints of upstream tool definitions (schema pinning).
  * <p>
- * Beklenen parmak izi politika dosyasındaki {@code pins} bölümünde varsa o kullanılır;
- * yoksa aracın ilk görülen tanımı güvenilir kabul edilir (trust on first use — bellek
- * içindedir, süreç yeniden başlarsa sıfırlanır; Faz 3'te PostgreSQL'e taşınacak).
+ * If an expected fingerprint is present in the policy file's {@code pins} section, it is used;
+ * otherwise the first observed definition of the tool is trusted (trust on first use — stored
+ * in memory and reset on process restart).
  * <p>
- * Bir araç bir kez {@link PinStatus#CHANGED} durumuna geçtiğinde, tanımı eski haline
- * dönse bile süreç boyunca {@code CHANGED} kalır (sessizce geri dönüş saldırısına karşı).
+ * Once a tool enters {@link PinStatus#CHANGED}, it stays {@code CHANGED} for the lifetime of
+ * the process even if its definition reverts (defending against silent rollback attacks).
  */
 @Component
 public class ToolPinRegistry {
@@ -42,8 +42,8 @@ public class ToolPinRegistry {
     }
 
     /**
-     * Upstream'den gelen orijinal (yeniden adlandırılmamış) araç tanımını beklenen parmak
-     * iziyle karşılaştırır.
+     * Compares an original (non-namespaced) upstream tool definition against its expected
+     * fingerprint.
      */
     public PinStatus check(String catalogName, McpSchema.Tool tool) {
         Objects.requireNonNull(catalogName, "catalogName");
@@ -72,15 +72,15 @@ public class ToolPinRegistry {
         });
 
         if (status[0] == PinStatus.CHANGED) {
-            log.error("Araç şeması değişti (schema pin uyuşmazlığı): upstream={} tool={} beklenen={} yeni={}",
+            log.error("Tool schema changed (schema pin mismatch): upstream={} tool={} expected={} actual={}",
                     upstreamOf(catalogName), catalogName, expected[0], actual);
         }
         return status[0];
     }
 
     /**
-     * Orijinal araç tanımının kanonik JSON SHA-256 parmak izini (küçük harf hex) hesaplar.
-     * {@code meta} ve {@code icons} alanları parmak izine dahil edilmez.
+     * Computes the canonical JSON SHA-256 fingerprint (lowercase hex) of the original tool definition.
+     * The {@code meta} and {@code icons} fields are excluded from the fingerprint.
      */
     public static String fingerprint(McpSchema.Tool tool) {
         Objects.requireNonNull(tool, "tool");
@@ -92,20 +92,20 @@ public class ToolPinRegistry {
         return dot > 0 ? catalogName.substring(0, dot) : catalogName;
     }
 
-    /** Pin doğrulama sonucu. */
+    /** Pin verification outcome. */
     public enum PinStatus {
-        /** İlk kez görüldü ve güvenilir olarak kaydedildi (TOFU). */
+        /** First time observed and recorded as trusted (TOFU). */
         TRUSTED,
-        /** Beklenen parmak iziyle eşleşti. */
+        /** Matched the expected fingerprint. */
         MATCH,
-        /** Beklenen parmak izinden farklı (veya daha önce değişmiş). */
+        /** Differed from the expected fingerprint (or previously changed). */
         CHANGED
     }
 
     private record PinState(String expectedHash, boolean changed) {
     }
 
-    /** Parmak izine dahil edilen alanlar ({@code meta} ve {@code icons} hariç). */
+    /** Fields included in the fingerprint (excluding {@code meta} and {@code icons}). */
     private record PinnedTool(
             String name,
             String title,

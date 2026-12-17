@@ -33,12 +33,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Yalnız yerel geliştirme için HS256 onaycı token'ı üretir ({@code POST /api/dev/token}).
+ * Issues HS256 approver tokens for local development only ({@code POST /api/dev/token}).
  * <p>
- * Yalnız {@code vetogate.security.dev-login=true} ve {@code vetogate.security.dev-hmac-secret}
- * birlikte tanımlıysa oluşturulur. Üretilen token gateway'in {@code devJwtDecoder} çözücüsüyle
- * doğrulanır; ajan claim'ini ({@code sub} ya da özel claim) de taşıdığı için yerel geliştirmede
- * {@code /mcp} çağrısında da kullanılabilir. Üretimde kesinlikle kapalı tutulmalıdır.
+ * Created only when both {@code vetogate.security.dev-login=true} and
+ * {@code vetogate.security.dev-hmac-secret} are configured. Issued tokens are validated by
+ * the gateway's {@code devJwtDecoder}; because they also carry the agent claim ({@code sub}
+ * or custom claim), they can be used against {@code /mcp} in local development. Must remain
+ * disabled in production.
  */
 @RestController
 @RequestMapping("/api/dev/token")
@@ -68,23 +69,23 @@ public class DevTokenController {
     public DevTokenController(AgentIdentityProperties properties, Optional<Clock> clock) {
         byte[] secret = properties.devHmacSecret().getBytes(StandardCharsets.UTF_8);
         if (secret.length < MIN_DEV_SECRET_BYTES) {
-            throw new IllegalStateException("vetogate.security.dev-hmac-secret en az " + MIN_DEV_SECRET_BYTES
-                    + " bayt olmalı");
+            throw new IllegalStateException("vetogate.security.dev-hmac-secret must be at least "
+                    + MIN_DEV_SECRET_BYTES + " bytes");
         }
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(new SecretKeySpec(secret, "HmacSHA256")));
         this.audience = properties.devAudience();
         this.agentClaim = properties.claims().agent();
         this.clock = clock.orElse(Clock.systemUTC());
-        log.warn("Geliştirici girişi açık; üretimde kapatın");
+        log.warn("Dev login is enabled; disable it in production");
     }
 
-    /** Verilen kullanıcı adı ({@code subject}) için 1 saat geçerli HS256 onaycı token'ı döner. */
+    /** Issues an HS256 approver token valid for 1 hour for the given {@code subject}. */
     @PostMapping
     public DevTokenResponse issue(@RequestBody(required = false) DevTokenRequest request) {
         String subject = request == null ? null : request.subject();
         if (subject == null || !SUBJECT_PATTERN.matcher(subject).matches()) {
             throw new InvalidSubjectException(
-                    "Geçersiz kullanıcı adı: 1-64 karakter; yalnız harf, rakam, '.', '_', '@' ya da '-'");
+                    "Invalid username: 1-64 characters; only letters, digits, '.', '_', '@', or '-'");
         }
 
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
@@ -108,13 +109,13 @@ public class DevTokenController {
 
     @ExceptionHandler(InvalidSubjectException.class)
     public ProblemDetail handleInvalidSubject(InvalidSubjectException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Geçersiz kullanıcı adı", e.getMessage());
+        return problem(HttpStatus.BAD_REQUEST, "Invalid username", e.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException e) {
-        return problem(HttpStatus.BAD_REQUEST, "Geçersiz istek gövdesi",
-                "İstek gövdesi geçerli bir JSON nesnesi değil");
+        return problem(HttpStatus.BAD_REQUEST, "Invalid request body",
+                "Request body is not a valid JSON object");
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {
@@ -123,11 +124,11 @@ public class DevTokenController {
         return body;
     }
 
-    /** Geliştirici token isteği gövdesi ({@code admin=true} ise yönetici yetkisi de eklenir). */
+    /** Dev token request body (adds admin and audit scopes when {@code admin=true}). */
     public record DevTokenRequest(String subject, Boolean admin) {
     }
 
-    /** Üretilen geliştirici token yanıtı. */
+    /** Issued dev token response. */
     public record DevTokenResponse(String token, Instant expiresAt) {
     }
 

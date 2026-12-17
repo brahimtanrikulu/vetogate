@@ -34,8 +34,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * Redis erişilemezken {@code on-redis-failure=deny} (varsayılan, fail-closed) ve
- * {@code allow} (fail-open) davranışlarını ve {@code /api/circuits} 503 yanıtını doğrular.
+ * Verifies {@code on-redis-failure=deny} (default, fail-closed) and {@code allow} (fail-open)
+ * behavior when Redis is unreachable, as well as the 503 response on {@code /api/circuits}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -83,7 +83,7 @@ class RedisDownTest {
                 .call();
 
         assertThat(result.isError()).isTrue();
-        assertThat(text(result)).contains("Bütçe servisine ulaşılamıyor; güvenlik için çağrı reddedildi");
+        assertThat(text(result)).contains("Budget service unavailable; call rejected for safety");
         assertThat(result.structuredContent()).isInstanceOf(Map.class);
         @SuppressWarnings("unchecked")
         Map<String, Object> structured = (Map<String, Object>) result.structuredContent();
@@ -156,7 +156,7 @@ class RedisDownTest {
             return socket.getLocalPort();
         }
         catch (IOException e) {
-            throw new IllegalStateException("Test için boş port bulunamadı", e);
+            throw new IllegalStateException("Could not find a free port for test", e);
         }
     }
 

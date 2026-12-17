@@ -30,7 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * Yerel geliştirici girişi testleri ({@code vetogate.security.dev-login=true}).
+ * Local dev login tests ({@code vetogate.security.dev-login=true}).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")

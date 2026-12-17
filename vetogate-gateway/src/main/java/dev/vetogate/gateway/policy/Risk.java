@@ -3,11 +3,11 @@ package dev.vetogate.gateway.policy;
 import java.util.Objects;
 
 /**
- * Bir araç çağrısının risk düzeyi.
+ * Risk level of a tool call.
  * <ul>
- * <li>{@link #LOW}: doğrudan iletilir.</li>
- * <li>{@link #MEDIUM}: uyarı loguyla iletilir.</li>
- * <li>{@link #HIGH}: insan onayı gerektirir (onay akışı yoksa fail-closed reddedilir).</li>
+ * <li>{@link #LOW}: forwarded directly.</li>
+ * <li>{@link #MEDIUM}: forwarded with a warning log entry.</li>
+ * <li>{@link #HIGH}: requires human approval (fail-closed deny if approval flow is unavailable).</li>
  * </ul>
  */
 public enum Risk {
@@ -15,7 +15,7 @@ public enum Risk {
     MEDIUM,
     HIGH;
 
-    /** İki risk düzeyinden daha yüksek olanını döner. */
+    /** Returns the higher of the two risk levels. */
     public static Risk max(Risk a, Risk b) {
         Objects.requireNonNull(a, "a");
         Objects.requireNonNull(b, "b");

@@ -10,8 +10,8 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 /**
- * Sahte ödeme araçları. Gerçek para hareketi yok; bellekteki bakiyeler değişir.
- * {@code refund_payment} demo senaryosunda gateway'in durdurması gereken araçtır.
+ * Fake payment tools. No real money moves; in-memory balances are updated instead.
+ * {@code refund_payment} is the tool the gateway must block in the demo scenario.
  */
 @Component
 public class PaymentTools {
@@ -20,17 +20,17 @@ public class PaymentTools {
             "ACC-1", new BigDecimal("1500.00"),
             "ACC-2", new BigDecimal("320.50")));
 
-    @McpTool(name = "get_balance", description = "Bir hesabın bakiyesini döner.")
-    public String getBalance(@McpToolParam(description = "Hesap kimliği, örn. ACC-1") String accountId) {
+    @McpTool(name = "get_balance", description = "Returns the balance of an account.")
+    public String getBalance(@McpToolParam(description = "Account ID, e.g. ACC-1") String accountId) {
         BigDecimal balance = balances.get(accountId);
-        return balance == null ? "Hesap bulunamadı: " + accountId : accountId + " bakiye: " + balance;
+        return balance == null ? "Account not found: " + accountId : accountId + " balance: " + balance;
     }
 
-    @McpTool(name = "refund_payment", description = "Bir ödemeyi iade eder ve iade kimliği döner.")
+    @McpTool(name = "refund_payment", description = "Refunds a payment and returns a refund ID.")
     public String refundPayment(
-            @McpToolParam(description = "Hesap kimliği") String accountId,
-            @McpToolParam(description = "İade tutarı") double amount) {
+            @McpToolParam(description = "Account ID") String accountId,
+            @McpToolParam(description = "Refund amount") double amount) {
         balances.merge(accountId, BigDecimal.valueOf(amount), BigDecimal::add);
-        return "İade yapıldı: " + accountId + " " + amount + " (refund " + UUID.randomUUID() + ")";
+        return "Refund processed: " + accountId + " " + amount + " (refund " + UUID.randomUUID() + ")";
     }
 }
