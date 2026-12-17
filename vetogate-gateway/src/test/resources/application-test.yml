@@ -1,0 +1,11 @@
+# Test profili: sabit test anahtarları. Upstream adresleri testte dinamik verilir.
+spring:
+  ai:
+    mcp:
+      server:
+        modern:
+          request-state-secret: test-only-request-state-secret-0123456789
+
+vetogate:
+  security:
+    dev-hmac-secret: test-only-hmac-secret-0123456789-abcdef

@@ -27,3 +27,12 @@ Oturumu gateway kendisi tanımlar ve oturum kimliği JWT'den gelir:
 
 - Oturum kimliği göndermeyen ajan her istekte yeni oturum açıp oturum limitini atlayabilir.
   Bu yüzden **ajan ve kullanıcı limitleri her zaman ayrıca uygulanır**.
+
+## Uygulama notu (Faz 1, 17 Aralık 2026)
+
+- `agent_id` varsayılan olarak `sub` claim'inden okunur; claim adları
+  `vetogate.security.claims.agent`, `.on-behalf-of` ve `.session` ile değiştirilebilir.
+  Ajan claim'i olmayan token 401 alır.
+- `X-Gateway-Session` biçimi: 8-64 karakter; harf, rakam, `.`, `_`, `-`. Aksi 400.
+- Redis'te oturum TTL'i Faz 4'e kaldı; Faz 1'de oturum kimliği yalnız üretilir, loglanır ve
+  yanıtta döner.

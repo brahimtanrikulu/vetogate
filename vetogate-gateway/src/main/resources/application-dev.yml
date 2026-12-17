@@ -1,0 +1,26 @@
+# Yalnız yerel geliştirme. Bu değerler herkese açık; üretimde KULLANMAYIN.
+# Çalıştırma: ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
+
+spring:
+  ai:
+    mcp:
+      server:
+        modern:
+          request-state-secret: dev-only-request-state-secret-0123456789
+
+vetogate:
+  security:
+    # Demo ajan (vetogate-demo-agent) aynı anahtarla HS256 token imzalar.
+    dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
+  upstreams:
+    payments:
+      url: http://localhost:8081/mcp
+    db:
+      # Gateway sahte veritabanını alt süreç olarak başlatır ve stdio ile konuşur.
+      # Önce: ./mvnw install -DskipTests (exec jar'ı üretir)
+      # Gateway'i çalıştıran JVM (PATH'teki java farklı sürüm olabilir).
+      command: ${java.home}/bin/java
+      args:
+        - -jar
+        - ../vetogate-fake-db/target/vetogate-fake-db-0.1.0-SNAPSHOT-exec.jar
+        - --spring.profiles.active=stdio
