@@ -81,7 +81,7 @@ class GatewayFederationTest {
 
             assertThat(names).containsExactlyInAnyOrder(
                     "payments.get_balance", "payments.refund_payment",
-                    "db.read_customer", "gateway.check_approval");
+                    "db.read_customer", "db.read_ticket", "gateway.check_approval");
         }
 
         @Test
@@ -91,7 +91,7 @@ class GatewayFederationTest {
                     .toList();
 
             assertThat(names).containsExactlyInAnyOrder(
-                    "payments.get_balance", "db.read_customer", "gateway.check_approval");
+                    "payments.get_balance", "db.read_customer", "db.read_ticket", "gateway.check_approval");
         }
 
         @Test

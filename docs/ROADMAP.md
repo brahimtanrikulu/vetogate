@@ -1,6 +1,6 @@
 # AgentGate4J — phased roadmap
 
-Status: 17 December 2026, no code. For background and sources: [RESEARCH.md](RESEARCH.md).
+Status: 18 December 2026, Phases 0–6 done. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
@@ -192,7 +192,13 @@ To do:
   is reported.
 - The chain stays intact under concurrent load.
 
-## Phase 6 — Demo, tests and docs
+## Phase 6 — Demo, tests and docs ✅
+
+**18 December 2026:** prompt-injection demo (poisoned support ticket → HIGH → rejected on the
+screen → audit verified), one-command `docker compose up --build` demo with an unattended
+`VETOGATE_DEMO_AUTO_DECIDE=true` mode, an end-to-end Testcontainers test of the same scenario,
+ArchUnit rules, a GitHub Actions workflow (build + Docker demo) and a demo GIF. `terraform validate`
+was dropped: the project has no Terraform. Details: [phase-6/result.md](phase-6/result.md).
 
 To do:
 - Testcontainers integration tests (Postgres + Redis + fake upstreams).

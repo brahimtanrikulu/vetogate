@@ -32,6 +32,7 @@
         <spring-ai.version>2.1.0</spring-ai.version>
         <!-- Same version used by Spring AI 2.1.0; not managed by the BOM. -->
         <mcp-sdk.version>2.2.0</mcp-sdk.version>
+        <archunit.version>1.5.1</archunit.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -48,6 +49,11 @@
                 <groupId>io.modelcontextprotocol.sdk</groupId>
                 <artifactId>mcp</artifactId>
                 <version>${mcp-sdk.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit-junit5</artifactId>
+                <version>${archunit.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
