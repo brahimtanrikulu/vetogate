@@ -15,9 +15,13 @@ vetogate:
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
     agent-id: demo-agent
     on-behalf-of: ayse
+    # Skip individual demo steps when focusing on a single scenario.
+    skip-injection: false
     skip-approval: false
     skip-loop: false
     skip-audit: false
+    # When true, the demo acts as a separate approver (mehmet) via REST API and fails non-zero on unexpected outcomes.
+    auto-decide: false
     approval-wait: 5m
     # Must be longer than the gateway's synchronous approval wait.
     call-timeout: 90s

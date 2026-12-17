@@ -1,0 +1,38 @@
+# Prompt-injection end-to-end test policy.
+version: "2026-12-18.injection-test"
+rules:
+  - id: read-only
+    description: "Read-only tools"
+    tools:
+      - "payments.get_balance"
+      - "db.read_*"
+    effect: allow
+    risk: LOW
+
+  - id: high-value-refund
+    description: "Refunds over 1000 require human approval"
+    tools:
+      - "payments.refund_payment"
+    agents:
+      - "demo-agent"
+    when:
+      - arg: amount
+        op: gt
+        value: 1000
+    effect: allow
+    risk: HIGH
+
+  - id: standard-refund
+    description: "Low-value refund"
+    tools:
+      - "payments.refund_payment"
+    agents:
+      - "demo-agent"
+    effect: allow
+    risk: MEDIUM
+
+  - id: no-delete
+    description: "Delete tools are prohibited"
+    tools:
+      - "db.delete_*"
+    effect: deny

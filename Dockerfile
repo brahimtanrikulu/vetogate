@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+
+FROM maven:3.9-eclipse-temurin-25 AS build
+WORKDIR /src
+# Install libatomic1 required by the Node binary downloaded by frontend-maven-plugin.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY . .
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q -DskipTests package
+
+FROM eclipse-temurin:25-jre-alpine AS runtime-base
+RUN addgroup -S vetogate \
+    && adduser -S -G vetogate vetogate \
+    && mkdir -p /app \
+    && chown vetogate:vetogate /app
+WORKDIR /app
+USER vetogate
+
+FROM runtime-base AS gateway
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-gateway/target/vetogate-gateway-0.1.0-SNAPSHOT.jar /app/gateway.jar
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-fake-db/target/vetogate-fake-db-0.1.0-SNAPSHOT-exec.jar /app/fake-db.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/gateway.jar", "--spring.profiles.active=demo"]
+
+FROM runtime-base AS fake-payments
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-fake-payments/target/vetogate-fake-payments-0.1.0-SNAPSHOT-exec.jar /app/fake-payments.jar
+EXPOSE 8081
+ENTRYPOINT ["java", "-jar", "/app/fake-payments.jar"]
+
+FROM runtime-base AS demo-agent
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-demo-agent/target/vetogate-demo-agent-0.1.0-SNAPSHOT.jar /app/demo-agent.jar
+ENTRYPOINT ["java", "-jar", "/app/demo-agent.jar"]
