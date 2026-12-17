@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vetogate
+      POSTGRES_USER: vetogate
+      POSTGRES_PASSWORD: vetogate
+    ports:
+      - "5432:5432"

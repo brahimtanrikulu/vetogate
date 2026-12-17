@@ -44,6 +44,10 @@ public record UpstreamProperties(Map<String, Upstream> upstreams) {
             throw new IllegalArgumentException(
                     "Geçersiz upstream adı: '" + name + "' (küçük harfle başlar; küçük harf, rakam, tire; en çok 32)");
         }
+        if ("gateway".equals(name)) {
+            throw new IllegalArgumentException(
+                    "Geçersiz upstream adı: 'gateway' dahili gateway araçları için ayrılmıştır");
+        }
         boolean hasUrl = upstream.url() != null;
         boolean hasCommand = upstream.command() != null && !upstream.command().isBlank();
         if (hasUrl == hasCommand) {

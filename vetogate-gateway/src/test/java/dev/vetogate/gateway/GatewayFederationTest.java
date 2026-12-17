@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import dev.vetogate.gateway.support.PostgresTestConfig;
 import dev.vetogate.gateway.support.TestTokens;
 import dev.vetogate.gateway.support.TestUpstreams;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -28,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -42,6 +44,7 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@Import(PostgresTestConfig.class)
 class GatewayFederationTest {
 
     private static ConfigurableApplicationContext payments;
@@ -77,7 +80,7 @@ class GatewayFederationTest {
 
             assertThat(names).containsExactlyInAnyOrder(
                     "payments.get_balance", "payments.refund_payment",
-                    "db.read_customer");
+                    "db.read_customer", "gateway.check_approval");
         }
 
         @Test
@@ -86,7 +89,8 @@ class GatewayFederationTest {
                     .map(McpSchema.Tool::name)
                     .toList();
 
-            assertThat(names).containsExactlyInAnyOrder("payments.get_balance", "db.read_customer");
+            assertThat(names).containsExactlyInAnyOrder(
+                    "payments.get_balance", "db.read_customer", "gateway.check_approval");
         }
 
         @Test
@@ -159,7 +163,12 @@ class GatewayFederationTest {
                     .call();
 
             assertThat(result.isError()).isTrue();
-            assertThat(text(result)).contains("insan onayı");
+            assertThat(text(result)).contains("PENDING").contains("approval_id").contains("gateway.check_approval");
+            assertThat(result.structuredContent()).isInstanceOf(Map.class);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> structured = (Map<String, Object>) result.structuredContent();
+            assertThat(structured.get("status")).isEqualTo("PENDING");
+            assertThat(structured.get("approval_id")).asString().matches("[0-9a-f-]{36}");
 
             McpSchema.CallToolResult balance = agent().tool("payments.get_balance")
                     .arguments(Map.of("accountId", "ACC-1"))

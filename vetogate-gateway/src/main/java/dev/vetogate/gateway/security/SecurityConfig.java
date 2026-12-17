@@ -7,12 +7,17 @@ import javax.crypto.spec.SecretKeySpec;
 
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -47,11 +52,27 @@ public class SecurityConfig {
 
     private static final int MIN_DEV_SECRET_BYTES = 32;
 
+    private static final String APPROVE_AUTHORITY = "SCOPE_vetogate:approve";
+
     @Bean
-    SecurityFilterChain gatewaySecurity(HttpSecurity http, AgentIdentityProperties properties) throws Exception {
+    SecurityFilterChain gatewaySecurity(
+            HttpSecurity http,
+            AgentIdentityProperties properties,
+            JsonMapper jsonMapper) throws Exception {
         return http
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY)
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(jwt -> { }))
+                .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, ex) -> {
+                    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+                            "Bu işlem için onay yetkisi (vetogate:approve) gerekli");
+                    problem.setTitle("Yetkisiz işlem");
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                    jsonMapper.writeValue(response.getOutputStream(), problem);
+                }))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Bearer token'lı, durumsuz API: tarayıcı çerezi yok, CSRF koruması gereksiz.
                 .csrf(csrf -> csrf.disable())

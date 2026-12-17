@@ -2,6 +2,10 @@
 # Çalıştırma: ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
 
 spring:
+  docker:
+    compose:
+      enabled: true
+      file: compose.yaml
   ai:
     mcp:
       server:

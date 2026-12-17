@@ -1,17 +1,24 @@
 package dev.vetogate.gateway.catalog;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
+import dev.vetogate.gateway.approval.Approval;
+import dev.vetogate.gateway.approval.ApprovalProperties;
+import dev.vetogate.gateway.approval.ApprovalService;
+import dev.vetogate.gateway.approval.ApprovalStatus;
 import dev.vetogate.gateway.policy.Decision;
 import dev.vetogate.gateway.policy.Effect;
 import dev.vetogate.gateway.policy.PolicyEngine;
 import dev.vetogate.gateway.policy.Risk;
 import dev.vetogate.gateway.security.CallerContext;
-import dev.vetogate.gateway.upstream.UpstreamClients;
-import io.modelcontextprotocol.modern.McpException;
+import dev.vetogate.gateway.upstream.UpstreamInvoker;
 import io.modelcontextprotocol.modern.McpSchema;
-import io.modelcontextprotocol.modern.client.McpSyncClient;
 import io.modelcontextprotocol.modern.server.McpRequestContext;
 import io.modelcontextprotocol.modern.server.McpSyncResponse;
 import io.modelcontextprotocol.modern.server.feature.McpSyncTool;
@@ -19,6 +26,7 @@ import io.modelcontextprotocol.modern.server.feature.McpSyncToolRepository;
 import io.modelcontextprotocol.modern.server.feature.ToolsPage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.stereotype.Component;
 
@@ -29,36 +37,77 @@ import org.springframework.stereotype.Component;
  * {@code @ConditionalOnMissingBean}). Her {@code tools/list} ve {@code tools/call}
  * çağıranın bağlamıyla ({@link McpRequestContext}) buraya gelir. Kimliği olmayan istek
  * reddedilir; görünürlük ve çağrı kararları {@link PolicyEngine} ile uygulanır.
+ * <p>
+ * Yüksek riskli ({@link Risk#HIGH}) çağrılar insan onayı akışına ({@link ApprovalService})
+ * yönlendirilir. Sanal {@value #CHECK_APPROVAL_TOOL} aracı her doğrulanmış ajanın
+ * kataloğunda politika filtresinden muaf olarak yer alır (ADR-002).
  */
 @Component
 public class GatewayToolRepository implements McpSyncToolRepository {
+
+    public static final String CHECK_APPROVAL_TOOL = "gateway.check_approval";
+
+    private static final long SYNC_WAIT_POLL_MS = 250;
+
+    private static final McpSchema.Tool CHECK_APPROVAL_DEFINITION = JsonMapper.builder().build().readValue("""
+            {
+              "name": "gateway.check_approval",
+              "description": "İnsan onayı bekleyen bir araç çağrısının durumunu sorgular. Onay verilmişse çağrıyı bir kez yürütür ve sonucunu döner.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "approval_id": { "type": "string" }
+                },
+                "required": ["approval_id"]
+              }
+            }
+            """, McpSchema.Tool.class);
 
     private static final Logger log = LoggerFactory.getLogger(GatewayToolRepository.class);
 
     private final UpstreamToolCatalog catalog;
 
-    private final UpstreamClients upstreams;
+    private final UpstreamInvoker upstreamInvoker;
 
     private final PolicyEngine policy;
 
-    public GatewayToolRepository(UpstreamToolCatalog catalog, UpstreamClients upstreams, PolicyEngine policy) {
+    private final ApprovalService approvals;
+
+    private final ApprovalProperties approvalProperties;
+
+    public GatewayToolRepository(
+            UpstreamToolCatalog catalog,
+            UpstreamInvoker upstreamInvoker,
+            PolicyEngine policy,
+            ApprovalService approvals,
+            ApprovalProperties approvalProperties) {
         this.catalog = catalog;
-        this.upstreams = upstreams;
+        this.upstreamInvoker = upstreamInvoker;
         this.policy = policy;
+        this.approvals = approvals;
+        this.approvalProperties = approvalProperties;
     }
 
     @Override
     public ToolsPage list(McpRequestContext context, String cursor) {
         CallerContext caller = CallerContext.require(context);
-        List<McpSchema.Tool> visible = catalog.all().stream()
-                .filter(tool -> policy.isVisible(caller, tool.name()))
-                .toList();
+        List<McpSchema.Tool> visible = new ArrayList<>();
+        for (McpSchema.Tool tool : catalog.all()) {
+            if (policy.isVisible(caller, tool.name())) {
+                visible.add(tool);
+            }
+        }
+        visible.add(CHECK_APPROVAL_DEFINITION);
         return ToolsPage.of(visible);
     }
 
     @Override
     public McpSyncTool find(McpRequestContext context, String name) {
         CallerContext caller = CallerContext.require(context);
+        if (CHECK_APPROVAL_TOOL.equals(name)) {
+            return McpSyncTool.of(CHECK_APPROVAL_DEFINITION,
+                    (ctx, request) -> McpSyncResponse.result(handleCheckApproval(CallerContext.require(ctx), request)));
+        }
         if (!policy.isVisible(caller, name)) {
             return null;
         }
@@ -68,7 +117,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 .orElse(null);
     }
 
-    /** Politika ve risk kararını uygular; yalnız izinli ve onay gerektirmeyen çağrıları iletir. */
+    /** Politika ve risk kararını uygular; HIGH riskli çağrıları insan onayı akışına sokar. */
     private McpSchema.CallToolOutcome handle(CallerContext caller, UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request) {
         String toolName = entry.definition().name();
@@ -87,45 +136,140 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                     + ", sürüm: " + decision.policyVersion() + "). Korelasyon: " + caller.correlationId());
         }
         if (decision.risk() == Risk.HIGH) {
-            log.warn("Yüksek riskli çağrı insan onayı etkin olmadığı için reddedildi: tool={} rule={} correlation={}",
-                    toolName, ruleLabel, caller.correlationId());
-            return errorResult("Bu çağrı insan onayı gerektiriyor; onay akışı henüz etkin değil (kural: "
-                    + ruleLabel + ", sürüm: " + decision.policyVersion() + "). Korelasyon: " + caller.correlationId());
+            return handleHighRisk(caller, entry, request, decision);
         }
         if (decision.risk() == Risk.MEDIUM) {
             log.warn("Orta riskli çağrı iletiliyor: tool={} agent={} rule={} correlation={}",
                     toolName, caller.agentId(), ruleLabel, caller.correlationId());
         }
-        return forward(caller, entry, request);
+        return upstreamInvoker.forward(caller, entry.upstream(), entry.upstreamName(), request);
     }
 
-    /** Çağrıyı upstream'e olduğu gibi iletir; MRTR alanları ({@code inputResponses}, {@code requestState}) korunur. */
-    private McpSchema.CallToolOutcome forward(CallerContext caller, UpstreamToolCatalog.Entry entry,
-            McpSchema.CallToolRequest request) {
-        McpSyncClient client = upstreams.get(entry.upstream()).orElseThrow();
+    /** HIGH riskli çağrı için PENDING kaydı açar, kısa senkron bekleme yapar, karar gelmezse PENDING döner. */
+    private McpSchema.CallToolResult handleHighRisk(
+            CallerContext caller,
+            UpstreamToolCatalog.Entry entry,
+            McpSchema.CallToolRequest request,
+            Decision decision) {
+        Approval created = approvals.create(caller, entry, request.arguments(), decision);
+        Duration syncWait = approvalProperties.syncWait();
+        long deadlineNanos = System.nanoTime() + syncWait.toNanos();
+
+        Approval current = created;
+        while (System.nanoTime() < deadlineNanos) {
+            long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+            if (remainingMs <= 0) {
+                break;
+            }
+            try {
+                Thread.sleep(Math.min(SYNC_WAIT_POLL_MS, remainingMs));
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            current = approvals.findOptional(created.id()).orElse(current);
+            if (current.status() == ApprovalStatus.APPROVED) {
+                return approvals.executeOnce(current, caller);
+            }
+            if (current.status() == ApprovalStatus.REJECTED) {
+                return rejectedResult(current);
+            }
+            if (current.status() == ApprovalStatus.EXPIRED) {
+                return expiredResult(current);
+            }
+        }
+        return pendingErrorResult(current);
+    }
+
+    /** Sanal {@code gateway.check_approval} aracını işler. */
+    private McpSchema.CallToolResult handleCheckApproval(CallerContext caller, McpSchema.CallToolRequest request) {
+        UUID approvalId = parseApprovalId(request.arguments());
+        if (approvalId == null) {
+            return errorResult("Onay bulunamadı");
+        }
+        Approval approval = approvals.findOptional(approvalId).orElse(null);
+        // Başkasının onayının varlığı sızdırılmaz.
+        if (approval == null || !caller.agentId().equals(approval.agentId())) {
+            return errorResult("Onay bulunamadı");
+        }
+
+        return switch (approval.status()) {
+            case APPROVED -> approvals.executeOnce(approval, caller);
+            case REJECTED -> rejectedResult(approval);
+            case EXPIRED -> expiredResult(approval);
+            case PENDING -> !approval.expiresAt().isAfter(approvals.now())
+                    ? expiredResult(approval)
+                    : pendingStatusResult(approval);
+        };
+    }
+
+    private static UUID parseApprovalId(Map<String, Object> arguments) {
+        if (arguments == null || !(arguments.get("approval_id") instanceof String raw) || raw.isBlank()) {
+            return null;
+        }
         try {
-            return upstreams.asCaller(caller, () -> {
-                var call = client.tool(entry.upstreamName())
-                        .arguments(request.arguments() == null ? Map.of() : request.arguments());
-                if (request.inputResponses() != null) {
-                    call = call.inputResponses(request.inputResponses());
-                }
-                if (request.requestState() != null) {
-                    call = call.requestState(request.requestState());
-                }
-                return call.callOnce();
-            });
+            return UUID.fromString(raw.trim());
         }
-        catch (McpException e) {
-            // Upstream'in protokol hatası (ör. geçersiz parametre) ajana olduğu gibi döner.
-            throw e;
+        catch (IllegalArgumentException e) {
+            return null;
         }
-        catch (RuntimeException e) {
-            // Bağlantı ya da zaman aşımı: ayrıntı ajana sızmaz, log'da korelasyon kimliğiyle bulunur.
-            log.warn("Upstream '{}' çağrısı başarısız: {}", entry.upstream(), e.toString());
-            return errorResult("Upstream '" + entry.upstream()
-                    + "' şu anda yanıt vermiyor. Korelasyon: " + caller.correlationId());
-        }
+    }
+
+    private McpSchema.CallToolResult pendingErrorResult(Approval approval) {
+        String approvalUrl = approvalProperties.approvalUrl(approval.id());
+        String message = "Bu çağrı insan onayı gerektiriyor (status: PENDING, approval_id: " + approval.id()
+                + "). Onay linki: " + approvalUrl
+                + ". Durumu `gateway.check_approval` aracıyla sorgulayın.";
+        return McpSchema.CallToolResult.builder()
+                .addContent(McpSchema.TextContent.builder(message).build())
+                .structuredContent(pendingStructuredContent(approval.id(), approvalUrl))
+                .isError(true)
+                .build();
+    }
+
+    private McpSchema.CallToolResult pendingStatusResult(Approval approval) {
+        String approvalUrl = approvalProperties.approvalUrl(approval.id());
+        String message = "Onay bekleniyor (approval_id: " + approval.id() + "). Onay linki: " + approvalUrl;
+        return McpSchema.CallToolResult.builder()
+                .addContent(McpSchema.TextContent.builder(message).build())
+                .structuredContent(pendingStructuredContent(approval.id(), approvalUrl))
+                .isError(false)
+                .build();
+    }
+
+    private static Map<String, Object> pendingStructuredContent(UUID approvalId, String approvalUrl) {
+        Map<String, Object> content = new LinkedHashMap<>();
+        content.put("approval_id", approvalId.toString());
+        content.put("status", ApprovalStatus.PENDING.name());
+        content.put("approval_url", approvalUrl);
+        return content;
+    }
+
+    private static McpSchema.CallToolResult rejectedResult(Approval approval) {
+        String reason = approval.decisionReason() == null ? "" : approval.decisionReason();
+        String message = "Onaycı reddetti (approval_id: " + approval.id() + "). Gerekçe: " + reason;
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("approval_id", approval.id().toString());
+        structured.put("status", ApprovalStatus.REJECTED.name());
+        structured.put("reason", reason);
+        return McpSchema.CallToolResult.builder()
+                .addContent(McpSchema.TextContent.builder(message).build())
+                .structuredContent(structured)
+                .isError(true)
+                .build();
+    }
+
+    private static McpSchema.CallToolResult expiredResult(Approval approval) {
+        String message = "Onay süresi doldu (approval_id: " + approval.id() + ")";
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("approval_id", approval.id().toString());
+        structured.put("status", ApprovalStatus.EXPIRED.name());
+        return McpSchema.CallToolResult.builder()
+                .addContent(McpSchema.TextContent.builder(message).build())
+                .structuredContent(structured)
+                .isError(true)
+                .build();
     }
 
     private static McpSchema.CallToolResult errorResult(String message) {

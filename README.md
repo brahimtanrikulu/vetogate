@@ -56,7 +56,7 @@ Cursor, Python ajanı) kullanılırsa bu koruma ortadan kalkar. Vetogate ajanın
 | 🪪 | Ajan ve kullanıcı kimliği (JWT), oturum ve korelasyon kimliği; token'sız istek 401 | ✅ Faz 1 |
 | 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`), SSRF allowlist | ✅ Faz 2 |
 | 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | ✅ Faz 2 |
-| 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | Faz 3 |
+| 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | ✅ Faz 3a (API) · 🚧 3b (ekran) |
 | ⚡ | Bütçe, hız limiti, döngü kesici | Faz 4 |
 | 📜 | SHA-256 hash zincirli audit + `verify` | Faz 5 |
 | 🎬 | `docker compose up` ile tek komutta demo | Faz 6 |
@@ -70,7 +70,8 @@ Java 25 · Spring Boot 4.2 · Spring AI 2.1 · MCP Java SDK 2.2 · MCP spec **20
 
 ## Hızlı başlangıç
 
-Gereksinim: **JDK 25**. Maven gerekmez, projedeki wrapper kullanılır.
+Gereksinim: **JDK 25** ve **Docker** (testlerde ve yerelde Postgres için). Maven gerekmez,
+projedeki wrapper kullanılır.
 
 ```bash
 # Testler: ajan → Vetogate → iki sahte sunucu (HTTP + stdio), kimlik testleri dahil
@@ -89,7 +90,7 @@ Elle çalıştırma (bir kez `install`, sonra üç terminal):
 ./mvnw -pl vetogate-fake-payments spring-boot:run
 
 # 2) Vetogate, yerel geliştirme profiliyle (port 8080, uç nokta /mcp).
-#    Sahte veritabanını kendisi alt süreç olarak başlatır (stdio).
+#    Postgres'i Docker'da (compose.yaml), sahte veritabanını alt süreç olarak başlatır.
 ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
 
 # 3) Örnek ajan: 401'i gösterir, kataloğu listeler, iki upstream'den araç çağırır
@@ -106,6 +107,7 @@ Beklenen çıktı:
    - payments.get_balance: Bir hesabın bakiyesini döner.
    - payments.refund_payment: Bir ödemeyi iade eder ve iade kimliği döner.
    - db.read_customer: Bir müşteri kaydını okur.
+   - gateway.check_approval: İnsan onayı bekleyen bir araç çağrısının durumunu sorgular. …
 4) Çağrılar
    db.read_customer {customerId=C-1} -> C-1: Demo Müşteri Bir, segment: bireysel
    payments.get_balance {accountId=ACC-1} -> ACC-1 bakiye: 1500.00
@@ -119,6 +121,7 @@ Beklenen çıktı:
 | `VETOGATE_REQUEST_STATE_SECRET` | Çok turlu MCP isteklerinin durumunu imzalar (en az 32 bayt) |
 | `spring.security.oauth2.resourceserver.jwt.issuer-uri` (ya da `jwk-set-uri`) ve `audiences` | Ajan token'larını kimlik sağlayıcınızla doğrular |
 | `VETOGATE_POLICY_LOCATION` | Policy dosyası, ör. `file:/etc/vetogate/policy.yml` |
+| `VETOGATE_DB_URL`, `VETOGATE_DB_USER`, `VETOGATE_DB_PASSWORD` | Onay kayıtları için PostgreSQL |
 
 Policy örneği (ilk eşleşen kural karar verir, eşleşme yoksa ret):
 
@@ -141,6 +144,21 @@ rules:
 
 `db.delete_customer` dev policy'de yasak olduğu için demo katalogda görünmez.
 
+**İnsan onayı nasıl işler?** HIGH riskli çağrı (ör. 1000 üzeri iade) önce Postgres'e
+`PENDING` yazılır; gateway kısa süre (varsayılan 30 sn) bekler. Karar gelmezse ajana
+`approval_id` döner, ajan `gateway.check_approval` ile sorar. Onaycı:
+
+```bash
+# Bekleyenler (token'da scope: vetogate:approve olmalı)
+curl -H "Authorization: Bearer $ONAYCI_TOKEN" http://localhost:8080/api/approvals?status=PENDING
+# Onay / red (red için gerekçe zorunlu)
+curl -X POST -H "Authorization: Bearer $ONAYCI_TOKEN" -H "Content-Type: application/json" \
+     -d '{"reason":"kontrol ettim"}' http://localhost:8080/api/approvals/<id>/approve
+```
+
+İsteği yapan ajan ve adına çalıştığı kullanıcı kendi isteğini onaylayamaz. Onaylı çağrı
+yalnız bir kez, kayıttaki argümanlarla yürür. Süresi dolan çağrı upstream'e hiç gitmez.
+
 Upstream tanımı (`application.yml`):
 
 ```yaml
@@ -159,6 +177,7 @@ vetogate:
 vetogate-gateway/          Gateway (asıl ürün)
   catalog/                 Tek çağrı noktası, birleşik katalog, schema pinning
   policy/                  YAML policy yükleyici ve karar motoru
+  approval/                Onay durum makinesi, REST API, webhook (Postgres)
   security/                JWT doğrulama, ajan/kullanıcı/oturum kimliği
   upstream/                Arkadaki MCP sunucularına HTTP ve stdio bağlantıları
   web/                     Korelasyon kimliği
@@ -171,12 +190,12 @@ docs/
   ARASTIRMA.md             Pazar ve teknik araştırma
   adr/                     Mimari karar kayıtları
   faz0/                    İsim kontrolü, sürümler, ilk deneme sonucu
-  faz1/, faz2/             Faz sonuçları ve bilinen eksikler
+  faz1/, faz2/, faz3/      Faz sonuçları ve bilinen eksikler
 ```
 
 ## Durum
 
-🚧 **Erken geliştirme.** Faz 0, 1 ve 2 tamamlandı: kimlik doğrulamalı tek katalog, YAML
-policy ve schema pinning çalışıyor. Yüksek riskli çağrılar şimdilik reddediliyor; insan onayı
-akışı Faz 3'te.
+🚧 **Erken geliştirme.** Faz 0, 1, 2 ve 3a tamamlandı: kimlik doğrulamalı tek katalog, YAML
+policy, schema pinning ve Postgres'te kalıcı insan onayı akışı (API) çalışıyor. Sırada onay
+ekranı (Angular, Faz 3b) var.
 Henüz üretimde kullanılmaya uygun değil.

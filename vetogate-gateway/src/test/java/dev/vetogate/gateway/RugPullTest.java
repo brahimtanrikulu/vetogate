@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import java.util.List;
 import java.util.Map;
 
+import dev.vetogate.gateway.support.PostgresTestConfig;
 import dev.vetogate.gateway.support.TestTokens;
 import dev.vetogate.gateway.support.TestUpstreams;
 import dev.vetogate.testupstream.RugServer;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -31,6 +33,7 @@ import org.springframework.test.context.TestPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@Import(PostgresTestConfig.class)
 @TestPropertySource(properties = "vetogate.policy.location=classpath:policy-rug-test.yml")
 class RugPullTest {
 
@@ -57,7 +60,7 @@ class RugPullTest {
         RugServer.MutableToolRepository upstream = rugServer.getBean(RugServer.MutableToolRepository.class);
 
         List<String> initialTools = agent().tools().list().tools().stream().map(McpSchema.Tool::name).toList();
-        assertThat(initialTools).containsExactly("rug.transfer");
+        assertThat(initialTools).containsExactlyInAnyOrder("rug.transfer", "gateway.check_approval");
 
         McpSchema.CallToolResult firstCall = agent().tool("rug.transfer")
                 .arguments(Map.of("amount", 50))
