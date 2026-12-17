@@ -1,0 +1,22 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: vetogate-gateway
+  threads:
+    virtual:
+      enabled: true
+  ai:
+    mcp:
+      server:
+        name: vetogate
+        version: 0.1.0
+        protocol: MODERN
+        # Upstream araçları yalnız GatewayToolRepository üzerinden yayınlanır.
+        tool-callback-converter: false
+
+vetogate:
+  upstreams:
+    payments:
+      url: http://localhost:8081/mcp
