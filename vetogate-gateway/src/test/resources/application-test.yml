@@ -12,5 +12,9 @@ vetogate:
     ttl: 0s
   policy:
     location: classpath:policy-test.yml
+  approval:
+    ttl: 15m
+    sync-wait: 1s
+    expiry-check: 1h
   security:
     dev-hmac-secret: test-only-hmac-secret-0123456789-abcdef

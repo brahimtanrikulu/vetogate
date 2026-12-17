@@ -28,6 +28,11 @@ public final class TestTokens {
         return token(SECRET, claims -> claims.subject(agentId).claim("on_behalf_of", "ayse"));
     }
 
+    /** Onaycı token'ı: {@code scope: vetogate:approve}, {@code aud: vetogate}. */
+    public static String approver(String sub) {
+        return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:approve"));
+    }
+
     public static String token(String secret, Consumer<JwtClaimsSet.Builder> customizer) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()

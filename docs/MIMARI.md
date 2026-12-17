@@ -275,11 +275,14 @@ flowchart TB
     C -- "HTTP" --> T
     C -- "stdio" --> DB
 
-    FUT["🔜 Buraya eklenecek:<br/>Onay · Bütçe · Audit"] -.-> R
+    AP["ApprovalService<br/><i>PENDING → onay → tek yürütme</i>"]
+    PG[("🐘 Postgres<br/>approvals")]
+    R --> AP --> PG
+    FUT["🔜 Buraya eklenecek:<br/>Bütçe · Audit"] -.-> R
 
     classDef mod fill:#E8F1FF,stroke:#0A84FF,stroke-width:2px,color:#0B2545
     classDef fut fill:#FFF4E5,stroke:#FF9F0A,stroke-width:2px,stroke-dasharray:5 5,color:#3D2200
-    class CF,SEC,R,PE,K,C,T,DB,AG mod
+    class CF,SEC,R,PE,K,C,T,DB,AG,AP,PG mod
     class FUT fut
 ```
 

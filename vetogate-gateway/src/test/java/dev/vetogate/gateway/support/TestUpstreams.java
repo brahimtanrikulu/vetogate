@@ -26,8 +26,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class TestUpstreams {
 
     /**
-     * Sahte sunucular kimlik istemez. Testte gateway'in güvenlik kütüphaneleri aynı
-     * classpath'te olduğu için onların otomatik yapılandırması kapatılır.
+     * Sahte sunucular kimlik ve veritabanı istemez. Testte gateway'in güvenlik, JDBC ve
+     * Flyway kütüphaneleri aynı classpath'te olduğu için onların otomatik yapılandırması kapatılır.
      */
     public static final String NO_SECURITY = "--spring.autoconfigure.exclude="
             + "org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration,"
@@ -35,7 +35,11 @@ public final class TestUpstreams {
             + "org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration,"
             + "org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterAutoConfiguration,"
             + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration,"
-            + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration";
+            + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration,"
+            + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
+            + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration";
+
+    public static final String NO_DOCKER_COMPOSE = "--spring.docker.compose.enabled=false";
 
     private TestUpstreams() {
     }
@@ -44,7 +48,7 @@ public final class TestUpstreams {
     public static ConfigurableApplicationContext startPayments() {
         return new SpringApplicationBuilder(FakePaymentsApplication.class, HeaderRecorder.class)
                 .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
-                .run("--server.port=0", NO_SECURITY);
+                .run("--server.port=0", NO_SECURITY, NO_DOCKER_COMPOSE);
     }
 
     public static String url(ConfigurableApplicationContext app) {
@@ -58,7 +62,7 @@ public final class TestUpstreams {
 
     public static List<String> fakeDbStdioArgs() {
         return List.of("-cp", System.getProperty("java.class.path"), FakeDbApplication.class.getName(),
-                "--spring.profiles.active=stdio", NO_SECURITY);
+                "--spring.profiles.active=stdio", NO_SECURITY, NO_DOCKER_COMPOSE);
     }
 
     /** Upstream'e gelen {@code X-Correlation-Id} değerleri. */
