@@ -63,7 +63,11 @@ Yapılacaklar:
 - 4 ADR yazılmış.
 - İsim kesinleşmiş.
 
-## Faz 1 — Şeffaf proxy çekirdeği
+## Faz 1 — Şeffaf proxy çekirdeği ✅ (17 Aralık 2026)
+
+Sonuç: iki upstream (HTTP + stdio) tek katalogda, JWT kimliği, oturum ve korelasyon
+kimliği çalışıyor. 23 test geçti; örnek ajan elle doğrulandı. Ayrıntı ve Faz 2'ye kalanlar:
+[faz1/sonuc.md](faz1/sonuc.md).
 
 Yapılacaklar:
 - Çoklu upstream yapılandırması (YAML).

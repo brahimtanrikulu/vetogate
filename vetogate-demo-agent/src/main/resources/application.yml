@@ -1,0 +1,17 @@
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+    log-startup-info: false
+
+logging:
+  level:
+    root: warn
+
+vetogate:
+  demo:
+    gateway-url: http://localhost:8080/mcp
+    # Gateway'in dev profilindeki anahtarla aynı. Yalnız yerel geliştirme.
+    dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
+    agent-id: demo-agent
+    on-behalf-of: ayse

@@ -52,9 +52,9 @@ Cursor, Python ajanı) kullanılırsa bu koruma ortadan kalkar. Vetogate ajanın
 
 | | Özellik | Durum |
 |---|---|---|
-| 🔀 | Birden çok MCP sunucusunu tek katalogda toplama (`payments.get_balance`) | ✅ İlk sürüm çalışıyor |
-| 🪪 | Ajan ve kullanıcı kimliği (JWT) | 🚧 Faz 1 |
-| 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`) | Faz 2 |
+| 🔀 | Birden çok MCP sunucusunu tek katalogda toplama (`payments.get_balance`), HTTP ve stdio | ✅ Faz 1 |
+| 🪪 | Ajan ve kullanıcı kimliği (JWT), oturum ve korelasyon kimliği; token'sız istek 401 | ✅ Faz 1 |
+| 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`) | 🚧 Faz 2 |
 | 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | Faz 2 |
 | 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | Faz 3 |
 | ⚡ | Bütçe, hız limiti, döngü kesici | Faz 4 |
@@ -73,39 +73,87 @@ Java 25 · Spring Boot 4.2 · Spring AI 2.1 · MCP Java SDK 2.2 · MCP spec **20
 Gereksinim: **JDK 25**. Maven gerekmez, projedeki wrapper kullanılır.
 
 ```bash
-# Testler: ajan → Vetogate → sahte ödeme sunucusu, uçtan uca
+# Testler: ajan → Vetogate → iki sahte sunucu (HTTP + stdio), kimlik testleri dahil
 ./mvnw test            # Windows: .\mvnw.cmd test
 ```
 
-Elle çalıştırma (bir kez `install`, sonra iki terminal):
+> PATH'teki `java` başka sürümse `JAVA_HOME`'u JDK 25'e ayarlayın; wrapper onu kullanır.
+
+Elle çalıştırma (bir kez `install`, sonra üç terminal):
 
 ```bash
-# 0) Modülleri yerel Maven deposuna kur (ilk seferde bir kez)
+# 0) Modülleri kur ve fake-db'nin çalıştırılabilir jar'ını üret (bir kez)
 ./mvnw install -DskipTests
 
 # 1) Sahte ödeme MCP sunucusu (port 8081)
 ./mvnw -pl vetogate-fake-payments spring-boot:run
 
-# 2) Vetogate (port 8080, MCP uç noktası: http://localhost:8080/mcp)
-./mvnw -pl vetogate-gateway spring-boot:run
+# 2) Vetogate, yerel geliştirme profiliyle (port 8080, uç nokta /mcp).
+#    Sahte veritabanını kendisi alt süreç olarak başlatır (stdio).
+./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
+
+# 3) Örnek ajan: 401'i gösterir, kataloğu listeler, iki upstream'den araç çağırır
+./mvnw -pl vetogate-demo-agent spring-boot:run
+```
+
+Beklenen çıktı:
+
+```
+1) Token'sız istek
+   HTTP 401 (beklenen: 401)
+2) Kimlik: ajan=demo-agent, adına=ayse
+3) Birleşik katalog
+   - payments.get_balance: Bir hesabın bakiyesini döner.
+   - payments.refund_payment: Bir ödemeyi iade eder ve iade kimliği döner.
+   - db.delete_customer: Bir müşteri kaydını kalıcı olarak siler.
+   - db.read_customer: Bir müşteri kaydını okur.
+4) Çağrılar
+   db.read_customer {customerId=C-1} -> C-1: Demo Müşteri Bir, segment: bireysel
+   payments.get_balance {accountId=ACC-1} -> ACC-1 bakiye: 1500.00
+```
+
+`dev` profili herkese açık sabit anahtarlar kullanır, yalnız yerel geliştirme içindir.
+Üretimde gateway şunlar olmadan başlamaz:
+
+| Ayar | Ne için |
+|---|---|
+| `VETOGATE_REQUEST_STATE_SECRET` | Çok turlu MCP isteklerinin durumunu imzalar (en az 32 bayt) |
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` (ya da `jwk-set-uri`) ve `audiences` | Ajan token'larını kimlik sağlayıcınızla doğrular |
+
+Upstream tanımı (`application.yml`):
+
+```yaml
+vetogate:
+  upstreams:
+    payments:                     # katalogda payments.* olur
+      url: https://payments.internal/mcp
+    db:                           # stdio: gateway alt süreç olarak başlatır
+      command: npx
+      args: [-y, some-mcp-server]
 ```
 
 ## Proje yapısı
 
 ```
 vetogate-gateway/          Gateway (asıl ürün)
-  catalog/                 GatewayToolRepository: tüm çağrıların geçtiği tek nokta
-  upstream/                Arkadaki MCP sunucularına bağlantılar
-vetogate-fake-payments/    Demo ve test için sahte ödeme MCP sunucusu
+  catalog/                 Tek çağrı noktası ve birleşik katalog
+  security/                JWT doğrulama, ajan/kullanıcı/oturum kimliği
+  upstream/                Arkadaki MCP sunucularına HTTP ve stdio bağlantıları
+  web/                     Korelasyon kimliği
+vetogate-fake-payments/    Sahte ödeme MCP sunucusu (HTTP)
+vetogate-fake-db/          Sahte müşteri veritabanı MCP sunucusu (HTTP ya da stdio)
+vetogate-demo-agent/       Örnek ajan
 docs/
   MIMARI.md                Resimli anlatım
   YOL-HARITASI.md          Fazlar ve "bitti" kriterleri
   ARASTIRMA.md             Pazar ve teknik araştırma
   adr/                     Mimari karar kayıtları
   faz0/                    İsim kontrolü, sürümler, ilk deneme sonucu
+  faz1/                    Faz 1 sonucu ve bilinen eksikler
 ```
 
 ## Durum
 
-🚧 **Erken geliştirme.** Faz 0 tamamlandı: kararlar alındı ve ilk deneme uçtan uca çalışıyor.
+🚧 **Erken geliştirme.** Faz 0 ve Faz 1 tamamlandı: gateway iki MCP sunucusunu kimlik
+doğrulamalı tek katalogda sunuyor. Sırada politika motoru (Faz 2) var.
 Henüz üretimde kullanılmaya uygun değil.

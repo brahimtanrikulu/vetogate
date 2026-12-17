@@ -197,8 +197,8 @@ flowchart LR
 ```mermaid
 flowchart LR
     F0["✅ Faz 0<br/>İsim, sürümler,<br/>kararlar, ilk deneme"]
-    F1["🚧 Faz 1<br/>Şeffaf proxy<br/>+ kimlik"]
-    F2["Faz 2<br/>Politika<br/>+ risk"]
+    F1["✅ Faz 1<br/>Şeffaf proxy<br/>+ kimlik"]
+    F2["🚧 Faz 2<br/>Politika<br/>+ risk"]
     F3["Faz 3<br/>👤 İnsan onayı"]
     F4["Faz 4<br/>Bütçe +<br/>döngü kesici"]
     F5["Faz 5<br/>📜 Audit zinciri"]
@@ -210,25 +210,38 @@ flowchart LR
     classDef done fill:#EAF8EE,stroke:#30D158,stroke-width:3px,color:#0B3D1B
     classDef now fill:#FFF4E5,stroke:#FF9F0A,stroke-width:3px,color:#3D2200
     classDef next fill:#F2F2F7,stroke:#AEAEB2,stroke-width:1px,color:#3A3A3C
-    class F0 done
-    class F1 now
-    class F2,F3,F4,F5,F6,F7 next
+    class F0,F1 done
+    class F2 now
+    class F3,F4,F5,F6,F7 next
 ```
 
-**Şu an çalışan zincir** (Faz 0 denemesi, testle kanıtlı):
+**Şu an çalışan zincir** (Faz 1, testle ve demo ajanla kanıtlı):
 
 ```mermaid
 flowchart LR
-    A["🤖 Test ajanı"] -- "MCP 2026-07-28" --> G["🛡️ Vetogate<br/>katalog: payments.*"]
-    G -- "MCP 2026-07-28" --> P["💳 fake-payments<br/>get_balance<br/>refund_payment"]
+    A["🤖 Ajan<br/>JWT: ajan + kullanıcı"]
+    X["🚫 Token'sız istek"]
+    G{{"🛡️ Vetogate<br/>kimlik → oturum → katalog"}}
+    P["💳 fake-payments<br/>get_balance<br/>refund_payment"]
+    D["🗄️ fake-db<br/>read_customer<br/>delete_customer"]
+
+    A -- "MCP 2026-07-28<br/>+ Bearer token" --> G
+    X -. "401" .-> G
+    G -- "HTTP<br/>payments.*" --> P
+    G -- "stdio<br/>db.*" --> D
 
     classDef agent fill:#E8F1FF,stroke:#0A84FF,stroke-width:2px,color:#0B2545
+    classDef bad fill:#FFECEB,stroke:#FF453A,stroke-width:2px,color:#5C0A06
     classDef gate fill:#FFF4E5,stroke:#FF9F0A,stroke-width:3px,color:#3D2200
     classDef sys fill:#EAF8EE,stroke:#30D158,stroke-width:2px,color:#0B3D1B
     class A agent
+    class X bad
     class G gate
-    class P sys
+    class P,D sys
 ```
+
+Her çağrı gateway logunda tek satırda görünür:
+`tools/call db.read_customer agent=demo-agent on_behalf_of=ayse session=… correlation=…`
 
 ---
 
@@ -238,21 +251,33 @@ flowchart LR
 flowchart TB
     subgraph GW["📦 vetogate-gateway"]
         direction TB
+        CF["CorrelationIdFilter<br/><i>her isteğe korelasyon kimliği</i>"]
+        SEC["SecurityConfig + CallerContextFilter<br/><i>JWT → ajan, kullanıcı, oturum</i>"]
         R["GatewayToolRepository<br/><i>tüm çağrıların geçtiği tek nokta</i>"]
-        C["UpstreamClients<br/><i>arkadaki sunuculara bağlantılar</i>"]
-        U["UpstreamProperties<br/><i>hangi sunucular, hangi adres</i>"]
-        R --> C --> U
+        K["UpstreamToolCatalog<br/><i>birleşik katalog + önbellek</i>"]
+        C["UpstreamClients<br/><i>HTTP ve stdio bağlantıları</i>"]
+        CF --> SEC --> R
+        R --> K --> C
+        R --> C
     end
     subgraph FP["📦 vetogate-fake-payments"]
-        T["PaymentTools<br/><i>sahte ödeme araçları</i>"]
+        T["PaymentTools"]
     end
-    C -- "MCP" --> T
+    subgraph FD["📦 vetogate-fake-db"]
+        DB["CustomerTools"]
+    end
+    subgraph DA["📦 vetogate-demo-agent"]
+        AG["DemoAgentApplication<br/><i>örnek ajan</i>"]
+    end
+    AG -- "MCP + JWT" --> CF
+    C -- "HTTP" --> T
+    C -- "stdio" --> DB
 
     FUT["🔜 Buraya eklenecek:<br/>Politika · Onay · Bütçe · Audit"] -.-> R
 
     classDef mod fill:#E8F1FF,stroke:#0A84FF,stroke-width:2px,color:#0B2545
     classDef fut fill:#FFF4E5,stroke:#FF9F0A,stroke-width:2px,stroke-dasharray:5 5,color:#3D2200
-    class R,C,U,T mod
+    class CF,SEC,R,K,C,T,DB,AG mod
     class FUT fut
 ```
 

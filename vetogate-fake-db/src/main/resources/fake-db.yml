@@ -1,0 +1,12 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: vetogate-fake-db
+  ai:
+    mcp:
+      server:
+        name: fake-db
+        version: 0.1.0
+        protocol: MODERN

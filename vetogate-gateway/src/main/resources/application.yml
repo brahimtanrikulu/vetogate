@@ -15,8 +15,19 @@ spring:
         protocol: MODERN
         # Upstream araçları yalnız GatewayToolRepository üzerinden yayınlanır.
         tool-callback-converter: false
+        modern:
+          # Zorunlu, en az 32 bayt. Boşsa gateway başlamaz (RequiredSettings).
+          request-state-secret: ${VETOGATE_REQUEST_STATE_SECRET:}
+  # Ajan token'larının doğrulanması (üretim). Biri verilmeli, yoksa gateway başlamaz:
+  # security.oauth2.resourceserver.jwt.issuer-uri | jwk-set-uri, ayrıca audiences.
+
+logging:
+  pattern:
+    correlation: "[%X{correlation_id:-}] "
 
 vetogate:
-  upstreams:
-    payments:
-      url: http://localhost:8081/mcp
+  catalog:
+    ttl: 30s
+  # Upstream'ler: her biri ya 'url' (HTTP) ya da 'command' + 'args' (stdio).
+  # Örnek için application-dev.yml dosyasına bakın.
+  upstreams: {}
