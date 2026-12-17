@@ -7,5 +7,10 @@ spring:
           request-state-secret: test-only-request-state-secret-0123456789
 
 vetogate:
+  catalog:
+    # Pin testlerinin her çağrıda güncel araç tanımını okuyabilmesi için önbellek kapalı.
+    ttl: 0s
+  policy:
+    location: classpath:policy-test.yml
   security:
     dev-hmac-secret: test-only-hmac-secret-0123456789-abcdef

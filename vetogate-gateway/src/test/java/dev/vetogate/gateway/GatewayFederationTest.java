@@ -72,12 +72,21 @@ class GatewayFederationTest {
     class Catalog {
 
         @Test
-        void agentSeesBothUpstreamsInOneCatalog() {
+        void agentSeesAllowedToolsFromBothUpstreams() {
             List<String> names = agent().tools().list().tools().stream().map(McpSchema.Tool::name).toList();
 
             assertThat(names).containsExactlyInAnyOrder(
                     "payments.get_balance", "payments.refund_payment",
-                    "db.read_customer", "db.delete_customer");
+                    "db.read_customer");
+        }
+
+        @Test
+        void otherAgentDoesNotSeeRefundTool() {
+            List<String> names = agent("other-agent").tools().list().tools().stream()
+                    .map(McpSchema.Tool::name)
+                    .toList();
+
+            assertThat(names).containsExactlyInAnyOrder("payments.get_balance", "db.read_customer");
         }
 
         @Test
@@ -122,6 +131,51 @@ class GatewayFederationTest {
             List<String> after = seen.values();
             assertThat(after).hasSizeGreaterThan(before);
             assertThat(after.getLast()).matches("[0-9a-f-]{36}");
+        }
+
+        @Test
+        void deniedDeleteToolIsNotForwardedAndCustomerRemains() {
+            Throwable error = catchThrowable(() -> {
+                McpSchema.CallToolResult result = agent().tool("db.delete_customer")
+                        .arguments(Map.of("customerId", "C-2"))
+                        .call();
+                assertThat(result.isError()).isTrue();
+            });
+            if (error instanceof AssertionError assertion) {
+                throw assertion;
+            }
+
+            McpSchema.CallToolResult read = agent().tool("db.read_customer")
+                    .arguments(Map.of("customerId", "C-2"))
+                    .call();
+            assertThat(read.isError()).isNotEqualTo(Boolean.TRUE);
+            assertThat(text(read)).contains("C-2: Demo Müşteri İki");
+        }
+
+        @Test
+        void highRiskRefundIsBlockedUntilApprovalEnabled() {
+            McpSchema.CallToolResult result = agent().tool("payments.refund_payment")
+                    .arguments(Map.of("accountId", "ACC-1", "amount", 5000))
+                    .call();
+
+            assertThat(result.isError()).isTrue();
+            assertThat(text(result)).contains("insan onayı");
+
+            McpSchema.CallToolResult balance = agent().tool("payments.get_balance")
+                    .arguments(Map.of("accountId", "ACC-1"))
+                    .call();
+            assertThat(balance.isError()).isNotEqualTo(Boolean.TRUE);
+            assertThat(text(balance)).contains("ACC-1 bakiye: 1500.00");
+        }
+
+        @Test
+        void mediumRiskRefundSucceedsForAllowedAgent() {
+            McpSchema.CallToolResult result = agent().tool("payments.refund_payment")
+                    .arguments(Map.of("accountId", "ACC-2", "amount", 10))
+                    .call();
+
+            assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
+            assertThat(text(result)).contains("İade yapıldı: ACC-2");
         }
 
         @ParameterizedTest
@@ -219,13 +273,17 @@ class GatewayFederationTest {
     }
 
     private McpSyncClient agent() {
-        String token = TestTokens.agent("test-agent");
+        return agent("test-agent");
+    }
+
+    private McpSyncClient agent(String agentId) {
+        String token = TestTokens.agent(agentId);
         return McpClient
                 .sync(HttpClientMcpTransport.builder("http://localhost:" + gatewayPort + "/mcp")
                         .requestCustomizer(McpHttpRequestCustomizer.fromSync(
                                 (request, headers, context) -> headers.set("Authorization", "Bearer " + token)))
                         .build())
-                .clientInfo(McpSchema.Implementation.builder("test-agent", "0.0.1").build())
+                .clientInfo(McpSchema.Implementation.builder(agentId, "0.0.1").build())
                 .build();
     }
 

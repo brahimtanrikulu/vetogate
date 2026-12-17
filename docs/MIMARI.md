@@ -198,8 +198,8 @@ flowchart LR
 flowchart LR
     F0["✅ Faz 0<br/>İsim, sürümler,<br/>kararlar, ilk deneme"]
     F1["✅ Faz 1<br/>Şeffaf proxy<br/>+ kimlik"]
-    F2["🚧 Faz 2<br/>Politika<br/>+ risk"]
-    F3["Faz 3<br/>👤 İnsan onayı"]
+    F2["✅ Faz 2<br/>Politika<br/>+ risk"]
+    F3["🚧 Faz 3<br/>👤 İnsan onayı"]
     F4["Faz 4<br/>Bütçe +<br/>döngü kesici"]
     F5["Faz 5<br/>📜 Audit zinciri"]
     F6["Faz 6<br/>Demo + testler"]
@@ -210,9 +210,9 @@ flowchart LR
     classDef done fill:#EAF8EE,stroke:#30D158,stroke-width:3px,color:#0B3D1B
     classDef now fill:#FFF4E5,stroke:#FF9F0A,stroke-width:3px,color:#3D2200
     classDef next fill:#F2F2F7,stroke:#AEAEB2,stroke-width:1px,color:#3A3A3C
-    class F0,F1 done
-    class F2 now
-    class F3,F4,F5,F6,F7 next
+    class F0,F1,F2 done
+    class F3 now
+    class F4,F5,F6,F7 next
 ```
 
 **Şu an çalışan zincir** (Faz 1, testle ve demo ajanla kanıtlı):
@@ -241,7 +241,7 @@ flowchart LR
 ```
 
 Her çağrı gateway logunda tek satırda görünür:
-`tools/call db.read_customer agent=demo-agent on_behalf_of=ayse session=… correlation=…`
+`tools/call db.read_customer agent=demo-agent on_behalf_of=ayse session=… correlation=… decision=ALLOW risk=LOW rule=read-only policy=2026-12-17.1@9272e28b391f`
 
 ---
 
@@ -254,9 +254,11 @@ flowchart TB
         CF["CorrelationIdFilter<br/><i>her isteğe korelasyon kimliği</i>"]
         SEC["SecurityConfig + CallerContextFilter<br/><i>JWT → ajan, kullanıcı, oturum</i>"]
         R["GatewayToolRepository<br/><i>tüm çağrıların geçtiği tek nokta</i>"]
-        K["UpstreamToolCatalog<br/><i>birleşik katalog + önbellek</i>"]
+        PE["PolicyEngine<br/><i>YAML kurallar → izin/ret + risk</i>"]
+        K["UpstreamToolCatalog + ToolPinRegistry<br/><i>katalog, önbellek, schema pinning</i>"]
         C["UpstreamClients<br/><i>HTTP ve stdio bağlantıları</i>"]
         CF --> SEC --> R
+        R --> PE
         R --> K --> C
         R --> C
     end
@@ -273,11 +275,11 @@ flowchart TB
     C -- "HTTP" --> T
     C -- "stdio" --> DB
 
-    FUT["🔜 Buraya eklenecek:<br/>Politika · Onay · Bütçe · Audit"] -.-> R
+    FUT["🔜 Buraya eklenecek:<br/>Onay · Bütçe · Audit"] -.-> R
 
     classDef mod fill:#E8F1FF,stroke:#0A84FF,stroke-width:2px,color:#0B2545
     classDef fut fill:#FFF4E5,stroke:#FF9F0A,stroke-width:2px,stroke-dasharray:5 5,color:#3D2200
-    class CF,SEC,R,K,C,T,DB,AG mod
+    class CF,SEC,R,PE,K,C,T,DB,AG mod
     class FUT fut
 ```
 

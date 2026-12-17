@@ -9,6 +9,8 @@ spring:
           request-state-secret: dev-only-request-state-secret-0123456789
 
 vetogate:
+  policy:
+    location: classpath:policy-dev.yml
   security:
     # Demo ajan (vetogate-demo-agent) aynı anahtarla HS256 token imzalar.
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
