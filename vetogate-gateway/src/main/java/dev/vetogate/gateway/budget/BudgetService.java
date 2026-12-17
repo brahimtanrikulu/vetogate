@@ -481,7 +481,7 @@ public class BudgetService {
                     + "tool={} agent={} on_behalf_of={} session={} correlation={} hata={}",
                     tool, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                     caller.correlationId(), error.getClass().getSimpleName());
-            return BudgetDecision.Allowed.INSTANCE;
+            return BudgetDecision.Allowed.REDIS_FAILURE_ALLOWED;
         }
         log.warn("Bütçe servisine (Redis) ulaşılamıyor; fail-closed ret: "
                 + "tool={} agent={} on_behalf_of={} session={} correlation={} hata={}",

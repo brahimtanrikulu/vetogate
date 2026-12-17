@@ -1,17 +1,19 @@
-const fullDateTimeFormatter = new Intl.DateTimeFormat('tr-TR', {
+const fullDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
-  month: 'long',
+  month: 'short',
   year: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
+  hour12: false,
 });
 
-const shortDateTimeFormatter = new Intl.DateTimeFormat('tr-TR', {
+const shortDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
   month: 'short',
   hour: '2-digit',
   minute: '2-digit',
+  hour12: false,
 });
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +28,7 @@ export function isUuid(value: string): boolean {
   return UUID_REGEX.test(value);
 }
 
-export function formatDateTimeTr(iso: string | null | undefined): string {
+export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) {
     return '—';
   }
@@ -37,7 +39,7 @@ export function formatDateTimeTr(iso: string | null | undefined): string {
   return fullDateTimeFormatter.format(new Date(timestamp));
 }
 
-export function formatShortDateTimeTr(iso: string | null | undefined): string {
+export function formatShortDateTime(iso: string | null | undefined): string {
   if (!iso) {
     return '—';
   }
@@ -48,6 +50,31 @@ export function formatShortDateTimeTr(iso: string | null | undefined): string {
   return shortDateTimeFormatter.format(new Date(timestamp));
 }
 
+export function localDateTimeToIso(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString();
+}
+
+export function isoToLocalDateTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return '';
+  }
+  const timestamp = Date.parse(iso);
+  if (Number.isNaN(timestamp)) {
+    return '';
+  }
+  const date = new Date(timestamp);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function formatRemainingTime(expiresAtIso: string, nowMs: number): RemainingTime {
   const targetMs = Date.parse(expiresAtIso);
   if (Number.isNaN(targetMs)) {
@@ -56,7 +83,7 @@ export function formatRemainingTime(expiresAtIso: string, nowMs: number): Remain
 
   const diffMs = targetMs - nowMs;
   if (diffMs <= 0) {
-    return { text: 'Süresi doldu', expired: true, urgent: false };
+    return { text: 'Expired', expired: true, urgent: false };
   }
 
   const totalSeconds = Math.ceil(diffMs / 1000);
@@ -66,11 +93,11 @@ export function formatRemainingTime(expiresAtIso: string, nowMs: number): Remain
 
   let text: string;
   if (hours > 0) {
-    text = `${hours} sa ${minutes} dk`;
+    text = `${hours}h ${minutes}m`;
   } else if (minutes > 0) {
-    text = `${minutes} dk ${seconds} sn`;
+    text = `${minutes}m ${seconds}s`;
   } else {
-    text = `${seconds} sn`;
+    text = `${seconds}s`;
   }
 
   return {

@@ -65,6 +65,8 @@ public class SecurityConfig {
 
     private static final String ADMIN_AUTHORITY = "SCOPE_vetogate:admin";
 
+    private static final String AUDIT_AUTHORITY = "SCOPE_vetogate:audit";
+
     // Angular bileşen stillerini çalışma zamanında <style> olarak eklediği için
     // style-src 'unsafe-inline' gerekir.
     private static final String UI_CSP = "default-src 'self'; script-src 'self'; "
@@ -127,14 +129,27 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY)
                         .requestMatchers("/api/circuits", "/api/circuits/**").hasAuthority(ADMIN_AUTHORITY)
+                        .requestMatchers("/api/audit", "/api/audit/**").hasAuthority(AUDIT_AUTHORITY)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(jwt -> { }))
                 .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, ex) -> {
-                    String detail = request.getRequestURI().startsWith("/api/circuits")
-                            ? "Bu işlem için yönetici yetkisi (vetogate:admin) gerekli"
-                            : "Bu işlem için onay yetkisi (vetogate:approve) gerekli";
+                    String uri = request.getRequestURI();
+                    String detail;
+                    String title;
+                    if (uri.startsWith("/api/audit")) {
+                        detail = "Audit permission (vetogate:audit) is required for this operation";
+                        title = "Forbidden";
+                    }
+                    else if (uri.startsWith("/api/circuits")) {
+                        detail = "Bu işlem için yönetici yetkisi (vetogate:admin) gerekli";
+                        title = "Yetkisiz işlem";
+                    }
+                    else {
+                        detail = "Bu işlem için onay yetkisi (vetogate:approve) gerekli";
+                        title = "Yetkisiz işlem";
+                    }
                     ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
-                    problem.setTitle("Yetkisiz işlem");
+                    problem.setTitle(title);
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
                     response.setCharacterEncoding(StandardCharsets.UTF_8.name());

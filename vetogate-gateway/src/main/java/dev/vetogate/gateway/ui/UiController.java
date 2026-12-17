@@ -4,11 +4,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Angular onay ekranı için SPA yönlendirmesi.
+ * SPA route forwarding for the Angular approvals UI.
  * <p>
- * Statik dosyalar ({@code js}, {@code css}, {@code ico}) {@code META-INF/resources/approvals}
- * altından Spring'in kaynak işleyicisi tarafından sunulur; istemci yönlendirme yolları
- * {@code index.html}'e iletilir.
+ * Static assets ({@code js}, {@code css}, {@code ico}) are served by Spring's resource handler
+ * from {@code META-INF/resources/approvals}; explicitly allow-listed client-side routes
+ * ({@code /approvals/}, {@code /approvals/login}, {@code /approvals/audit}, and
+ * {@code /approvals/{uuid}}) are forwarded to {@code index.html}.
  */
 @Controller
 public class UiController {
@@ -21,7 +22,7 @@ public class UiController {
         return "redirect:/approvals/";
     }
 
-    @GetMapping({ "/approvals/", "/approvals/login", "/approvals/" + UUID_SEGMENT })
+    @GetMapping({ "/approvals/", "/approvals/login", "/approvals/audit", "/approvals/" + UUID_SEGMENT })
     public String index() {
         return "forward:/approvals/index.html";
     }

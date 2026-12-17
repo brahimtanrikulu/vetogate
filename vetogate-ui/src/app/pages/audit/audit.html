@@ -1,0 +1,416 @@
+<section class="audit-page">
+  @if (showPermissionBlock()) {
+    <article class="glass-card state-card" role="alert">
+      <h1 class="state-card__title">Audit permission required</h1>
+      <p class="state-card__detail">{{ permissionMessage }}</p>
+    </article>
+  } @else {
+    <header class="audit-header">
+      <div class="audit-header__titles">
+        <h1 class="audit-header__title">Audit Log</h1>
+        <p class="audit-header__subtitle">Tamper-evident hash chain of gateway events</p>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn--primary"
+        [disabled]="verifying()"
+        (click)="onVerifyChain()"
+      >
+        @if (verifying()) {
+          Verifying…
+        } @else {
+          Verify chain
+        }
+      </button>
+    </header>
+
+    @if (verifyError(); as errorText) {
+      <div class="alert alert--error" role="alert" aria-live="polite">
+        <span class="alert__title">Verification failed</span>
+        <span>{{ errorText }}</span>
+      </div>
+    }
+
+    @if (verifyResult(); as result) {
+      @if (result.valid) {
+        <article
+          class="glass-card verify-card verify-card--valid"
+          role="status"
+          aria-live="polite"
+        >
+          <div class="verify-card__header">
+            <h2 class="verify-card__title">
+              Chain intact — {{ result.checked }} records, last seq {{ result.lastSeq ?? '—' }}
+            </h2>
+            <span class="verify-card__time">
+              Verified {{ formatDateTime(result.verifiedAt) }}
+            </span>
+          </div>
+
+          @if (result.headHash) {
+            <div class="verify-card__hashes">
+              <span class="verify-card__label">
+                Head hash: <strong class="mono">{{ shortenHash(result.headHash) }}</strong>
+              </span>
+              <code class="mono verify-card__full-hash">{{ safeText(result.headHash) }}</code>
+            </div>
+          }
+        </article>
+      } @else {
+        <article
+          class="glass-card verify-card verify-card--broken"
+          role="alert"
+          aria-live="assertive"
+        >
+          <div class="verify-card__header">
+            <h2 class="verify-card__title">
+              Chain broken — seq {{ result.brokenAt?.seq ?? '—' }}
+            </h2>
+            <span class="verify-card__time">
+              Verified {{ formatDateTime(result.verifiedAt) }}
+            </span>
+          </div>
+
+          @if (result.brokenAt; as broken) {
+            <p class="verify-card__reason">{{ formatBreakReason(broken.reason) }}</p>
+            <dl class="verify-card__diff">
+              <div class="verify-card__diff-item">
+                <dt>Expected</dt>
+                <dd><code class="mono">{{ safeText(broken.expected) }}</code></dd>
+              </div>
+              <div class="verify-card__diff-item">
+                <dt>Actual</dt>
+                <dd><code class="mono">{{ safeText(broken.actual) }}</code></dd>
+              </div>
+            </dl>
+          }
+        </article>
+      }
+    }
+
+    <article class="glass-card checkpoint-card" aria-labelledby="checkpoint-heading">
+      <div class="checkpoint-card__header">
+        <h2 id="checkpoint-heading" class="checkpoint-card__title">Latest Checkpoint</h2>
+        @if (checkpoint(); as cp) {
+          <span
+            class="checkpoint-badge"
+            [class.checkpoint-badge--signed]="isCheckpointSigned(cp)"
+            [class.checkpoint-badge--unsigned]="!isCheckpointSigned(cp)"
+          >
+            @if (isCheckpointSigned(cp)) {
+              Signed
+            } @else {
+              Unsigned
+            }
+          </span>
+        }
+      </div>
+
+      @if (checkpointLoading()) {
+        <p class="checkpoint-card__note">Loading checkpoint…</p>
+      } @else if (checkpointEmpty()) {
+        <p class="checkpoint-card__note">No checkpoint yet (audit chain is empty).</p>
+      } @else if (checkpointError(); as cpErr) {
+        <p class="checkpoint-card__error" role="alert">{{ cpErr }}</p>
+      } @else if (checkpoint(); as cp) {
+        <div class="checkpoint-card__meta">
+          <span class="meta-chip">
+            <span class="meta-chip__label">Seq:</span>
+            <span class="meta-chip__value mono">#{{ cp.seq }}</span>
+          </span>
+          <span class="meta-chip">
+            <span class="meta-chip__label">Hash:</span>
+            <code class="meta-chip__value mono" [attr.title]="safeText(cp.hash)">
+              {{ shortenHash(cp.hash) }}
+            </code>
+          </span>
+          <span class="meta-chip">
+            <span class="meta-chip__label">Time:</span>
+            <span class="meta-chip__value">{{ formatDateTime(cp.occurredAt) }}</span>
+          </span>
+        </div>
+      }
+    </article>
+
+    <form class="glass-card filter-card" (submit)="onSearchSubmit($event)" novalidate>
+      <div class="filter-grid">
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-type">Event type</label>
+          <select
+            id="audit-filter-type"
+            class="field-select"
+            [value]="filterType()"
+            (change)="onFilterTypeChange($event)"
+          >
+            <option value="">All event types</option>
+            @for (option of eventTypeOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-agent">Agent</label>
+          <input
+            id="audit-filter-agent"
+            type="text"
+            class="field-input"
+            placeholder="e.g. support-agent"
+            [value]="filterAgent()"
+            (input)="onFilterAgentInput($event)"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-tool">Tool</label>
+          <input
+            id="audit-filter-tool"
+            type="text"
+            class="field-input"
+            placeholder="e.g. billing.refund_payment"
+            [value]="filterTool()"
+            (input)="onFilterToolInput($event)"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-correlation">Correlation ID</label>
+          <input
+            id="audit-filter-correlation"
+            type="text"
+            class="field-input"
+            placeholder="e.g. corr-123"
+            [value]="filterCorrelationId()"
+            (input)="onFilterCorrelationInput($event)"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-approval">Approval ID</label>
+          <input
+            id="audit-filter-approval"
+            type="text"
+            class="field-input"
+            placeholder="UUID"
+            [value]="filterApprovalId()"
+            (input)="onFilterApprovalInput($event)"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-from">From</label>
+          <input
+            id="audit-filter-from"
+            type="datetime-local"
+            class="field-input"
+            [value]="filterFrom()"
+            (input)="onFilterFromInput($event)"
+          />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="audit-filter-to">To</label>
+          <input
+            id="audit-filter-to"
+            type="datetime-local"
+            class="field-input"
+            [value]="filterTo()"
+            (input)="onFilterToInput($event)"
+          />
+        </div>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn--primary">Search</button>
+        <button type="button" class="btn btn--ghost" (click)="onClearFilters()">Clear</button>
+      </div>
+    </form>
+
+    @if (eventsError(); as errorMessage) {
+      <div class="alert alert--error error-banner" role="alert" aria-live="polite">
+        <div>
+          <span class="alert__title">Could not load audit events</span>
+          <span>{{ errorMessage }}</span>
+        </div>
+        <button type="button" class="btn btn--ghost" (click)="retryEvents()">Retry</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="glass-card state-card" role="status" aria-live="polite">
+        <p class="state-card__title">Loading audit events…</p>
+      </div>
+    } @else if (eventViews().length === 0 && !eventsError()) {
+      <div class="glass-card state-card" role="status" aria-live="polite">
+        <p class="state-card__title">No audit events found</p>
+        <p class="state-card__detail">Try adjusting your filters or check back later.</p>
+      </div>
+    } @else if (eventViews().length > 0) {
+      <ul class="audit-list" aria-label="Audit events list">
+        @for (row of eventViews(); track row.seq) {
+          <li class="glass-card audit-row">
+            <button
+              type="button"
+              class="audit-row__trigger"
+              [attr.aria-expanded]="isExpanded(row.seq)"
+              (click)="toggleRow(row.seq)"
+            >
+              <div class="audit-row__top">
+                <div class="audit-row__head">
+                  <span class="audit-row__seq mono">#{{ row.seq }}</span>
+                  <span class="audit-row__time" [attr.title]="row.fullTime">
+                    {{ row.shortTime }}
+                  </span>
+                </div>
+                <span class="event-badge" [class]="'event-badge event-badge--' + row.tone">
+                  {{ row.eventLabel }}
+                </span>
+              </div>
+
+              <div class="audit-row__summary">
+                <span class="meta-chip">
+                  <span class="meta-chip__label">Agent:</span>
+                  <span class="meta-chip__value mono">{{ row.agent }}</span>
+                </span>
+                <span class="meta-chip">
+                  <span class="meta-chip__label">Tool:</span>
+                  <span class="meta-chip__value mono">{{ row.tool }}</span>
+                </span>
+                <span class="meta-chip">
+                  <span class="meta-chip__label">Decision:</span>
+                  <span class="meta-chip__value">{{ row.decision }}</span>
+                </span>
+                <span
+                  class="audit-row__chevron"
+                  [class.audit-row__chevron--open]="isExpanded(row.seq)"
+                  aria-hidden="true"
+                >
+                  ▾
+                </span>
+              </div>
+            </button>
+
+            @if (isExpanded(row.seq)) {
+              <div class="audit-row__details">
+                @if (row.hasInvisible) {
+                  <div class="alert alert--error" role="alert">
+                    <span class="alert__title">Security warning</span>
+                    <span>
+                      This record contains invisible or directional control characters — review
+                      carefully.
+                    </span>
+                  </div>
+                }
+
+                <dl class="detail-kv-grid">
+                  <div class="kv-item">
+                    <dt>Event ID</dt>
+                    <dd class="mono">{{ row.id }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Occurred at</dt>
+                    <dd>{{ row.fullTime }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Event type</dt>
+                    <dd class="mono">{{ row.eventType }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Agent</dt>
+                    <dd class="mono">{{ row.agent }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>On behalf of</dt>
+                    <dd>{{ row.onBehalfOf }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Actor</dt>
+                    <dd>{{ row.actor }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Tool</dt>
+                    <dd class="mono">{{ row.tool }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Decision</dt>
+                    <dd>{{ row.decision }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Risk</dt>
+                    <dd>{{ row.risk }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Rule</dt>
+                    <dd class="mono">{{ row.ruleId }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Policy version</dt>
+                    <dd class="mono">{{ row.policyVersion }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Session</dt>
+                    <dd class="mono">{{ row.sessionId }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Correlation ID</dt>
+                    <dd class="mono">{{ row.correlationId }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Args hash</dt>
+                    <dd class="mono">{{ row.argsHash }}</dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Approval</dt>
+                    <dd>
+                      @if (row.rawApprovalId; as approvalId) {
+                        <a class="mono approval-link" [routerLink]="['/', approvalId]">
+                          {{ row.approvalIdDisplay }}
+                        </a>
+                      } @else {
+                        —
+                      }
+                    </dd>
+                  </div>
+                </dl>
+
+                <div class="details-block">
+                  <h3 class="details-block__title">Details</h3>
+                  <pre class="code-block"><code>{{ row.detailsText }}</code></pre>
+                </div>
+
+                <dl class="hash-block">
+                  <div class="kv-item">
+                    <dt>Hash</dt>
+                    <dd><code class="mono hash-value">{{ row.hash }}</code></dd>
+                  </div>
+                  <div class="kv-item">
+                    <dt>Previous hash</dt>
+                    <dd><code class="mono hash-value">{{ row.prevHash }}</code></dd>
+                  </div>
+                </dl>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+
+      @if (nextBeforeSeq() !== null) {
+        <div class="load-more">
+          <button
+            type="button"
+            class="btn btn--ghost"
+            [disabled]="loadingMore()"
+            (click)="onLoadMore()"
+          >
+            @if (loadingMore()) {
+              Loading more…
+            } @else {
+              Load more
+            }
+          </button>
+        </div>
+      }
+    }
+  }
+</section>

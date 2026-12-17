@@ -37,6 +37,12 @@ public final class CanonicalHash {
         return sha256Hex(CANONICAL_JSON.writeValueAsBytes(value));
     }
 
+    /** Returns the canonical JSON string representation of the given value. */
+    public static String canonicalJson(Object value) {
+        Objects.requireNonNull(value, "value");
+        return CANONICAL_JSON.writeValueAsString(value);
+    }
+
     /** UTF-8 metnin 64 karakterlik küçük harf SHA-256 özetini döner. */
     public static String sha256Hex(String text) {
         Objects.requireNonNull(text, "text");

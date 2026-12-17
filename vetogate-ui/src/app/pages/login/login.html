@@ -1,38 +1,50 @@
 <section class="login-container">
   <header class="login-hero">
-    <h1 class="login-hero__title">Oturum açın</h1>
+    <h1 class="login-hero__title">Sign in</h1>
     <p class="login-hero__subtitle">
-      Yüksek riskli MCP araç çağrılarını incelemek ve onaylamak için kimliğinizi doğrulayın.
+      Authenticate to review and approve high-risk MCP tool calls.
     </p>
   </header>
 
   @if (devLogin()) {
     <article class="glass-card login-card" aria-labelledby="dev-login-heading">
       <div class="login-card__header">
-        <h2 id="dev-login-heading" class="login-card__title">Geliştirici girişi</h2>
-        <span class="dev-pill">Yerel geliştirme</span>
+        <h2 id="dev-login-heading" class="login-card__title">Developer login</h2>
+        <span class="dev-pill">Local development</span>
       </div>
 
       <div class="alert alert--warning" role="note">
-        <strong>Dikkat:</strong> Bu yöntem yalnız yerel geliştirme ortamı içindir; üretimde
-        kullanılmaz.
+        <strong>Warning:</strong> This method is for local development only and is not available in
+        production.
       </div>
 
       <form class="login-form" (submit)="onDevLoginSubmit($event)" novalidate>
         <div class="form-field">
-          <label class="field-label" for="dev-subject">Kullanıcı adı</label>
+          <label class="field-label" for="dev-subject">Username</label>
           <input
             id="dev-subject"
             type="text"
             class="field-input"
             autocomplete="username"
-            placeholder="örn. mehmet"
+            placeholder="e.g. alice"
             [value]="devSubject()"
             [disabled]="devSubmitting()"
             (input)="onDevSubjectInput($event)"
             required
           />
         </div>
+
+        <label class="checkbox-field" for="dev-admin">
+          <input
+            id="dev-admin"
+            type="checkbox"
+            class="checkbox-field__input"
+            [checked]="devAdmin()"
+            [disabled]="devSubmitting()"
+            (change)="onDevAdminChange($event)"
+          />
+          <span class="checkbox-field__label">Also grant admin/auditor rights</span>
+        </label>
 
         @if (devError(); as errorText) {
           <div class="alert alert--error" role="alert" aria-live="polite">
@@ -46,9 +58,9 @@
           [disabled]="devSubmitting() || devSubject().trim().length === 0"
         >
           @if (devSubmitting()) {
-            Giriş yapılıyor…
+            Signing in…
           } @else {
-            Giriş yap
+            Sign in
           }
         </button>
       </form>
@@ -57,16 +69,17 @@
 
   <article class="glass-card login-card" aria-labelledby="token-login-heading">
     <div class="login-card__header">
-      <h2 id="token-login-heading" class="login-card__title">Token ile giriş</h2>
+      <h2 id="token-login-heading" class="login-card__title">Sign in with token</h2>
     </div>
     <p class="login-card__hint">
-      Kimlik sağlayıcınızdan aldığınız ve <code class="mono">vetogate:approve</code> yetkisine
-      sahip JWT değerini yapıştırın. İmza doğrulaması gateway tarafından yapılır.
+      Paste a JWT from your identity provider with the <code class="mono">vetogate:approve</code>
+      scope (and <code class="mono">vetogate:audit</code> to view audit logs). Signature
+      verification is performed by the gateway.
     </p>
 
     <form class="login-form" (submit)="onTokenSubmit($event)" novalidate>
       <div class="form-field">
-        <label class="field-label" for="jwt-token">JWT erişim tokenı</label>
+        <label class="field-label" for="jwt-token">JWT access token</label>
         <textarea
           id="jwt-token"
           class="field-textarea mono"
@@ -91,7 +104,7 @@
         class="btn btn--primary login-form__submit"
         [disabled]="rawToken().trim().length === 0"
       >
-        Token ile giriş yap
+        Sign in with token
       </button>
     </form>
   </article>

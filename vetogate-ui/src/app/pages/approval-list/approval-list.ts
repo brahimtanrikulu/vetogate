@@ -15,7 +15,7 @@ import { Approval, ApprovalStatus } from '../../core/models';
 import { parseApiError } from '../../core/problem';
 import { Countdown } from '../../shared/countdown/countdown';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
-import { formatShortDateTimeTr } from '../../shared/time';
+import { formatShortDateTime } from '../../shared/time';
 
 export type StatusFilter = ApprovalStatus | 'ALL';
 
@@ -25,33 +25,33 @@ interface FilterOption {
 }
 
 const FILTER_OPTIONS: readonly FilterOption[] = [
-  { value: 'PENDING', label: 'Bekleyen' },
-  { value: 'APPROVED', label: 'Onaylanan' },
-  { value: 'REJECTED', label: 'Reddedilen' },
-  { value: 'EXPIRED', label: 'Süresi dolan' },
-  { value: 'ALL', label: 'Tümü' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'EXPIRED', label: 'Expired' },
+  { value: 'ALL', label: 'All' },
 ];
 
 const EMPTY_MESSAGES: Record<StatusFilter, { readonly title: string; readonly detail: string }> = {
   PENDING: {
-    title: 'Bekleyen onay isteği yok',
-    detail: 'Yüksek riskli bir araç çağrısı geldiğinde burada otomatik olarak görünecektir.',
+    title: 'No pending approvals',
+    detail: 'High-risk tool calls will appear here automatically when requested.',
   },
   APPROVED: {
-    title: 'Onaylanan kayıt bulunamadı',
-    detail: 'Henüz onaylanmış bir araç çağrısı yok.',
+    title: 'No approved records',
+    detail: 'No tool calls have been approved yet.',
   },
   REJECTED: {
-    title: 'Reddedilen kayıt bulunamadı',
-    detail: 'Henüz reddedilmiş bir araç çağrısı yok.',
+    title: 'No rejected records',
+    detail: 'No tool calls have been rejected yet.',
   },
   EXPIRED: {
-    title: 'Süresi dolan kayıt bulunamadı',
-    detail: 'Süresi dolmuş onay isteği bulunmuyor.',
+    title: 'No expired records',
+    detail: 'There are no expired approval requests.',
   },
   ALL: {
-    title: 'Kayıt bulunamadı',
-    detail: 'Henüz herhangi bir onay kaydı oluşturulmamış.',
+    title: 'No records found',
+    detail: 'No approval records have been created yet.',
   },
 };
 
@@ -117,7 +117,7 @@ export class ApprovalListPage implements OnInit {
   }
 
   protected formatCreatedAt(iso: string): string {
-    return formatShortDateTimeTr(iso);
+    return formatShortDateTime(iso);
   }
 
   protected retry(): void {
@@ -142,7 +142,7 @@ export class ApprovalListPage implements OnInit {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        const parsed = parseApiError(err, 'Onay listesi yüklenemedi.');
+        const parsed = parseApiError(err, 'Failed to load approvals.');
         this.error.set(parsed.detail);
         this.loading.set(false);
       },

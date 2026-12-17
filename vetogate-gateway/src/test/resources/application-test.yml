@@ -38,3 +38,9 @@ vetogate:
         tokens: 0
     loop:
       threshold: 1000
+  audit:
+    on-failure: deny
+    checkpoint:
+      interval: 1h
+      file:
+      secret:

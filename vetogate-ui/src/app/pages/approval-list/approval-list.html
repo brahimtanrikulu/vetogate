@@ -1,11 +1,11 @@
 <section class="list-page">
   <header class="list-header">
     <div class="list-header__titles">
-      <h1 class="list-header__title">Onay İstekleri</h1>
-      <p class="list-header__subtitle">Her 5 saniyede bir otomatik yenilenir</p>
+      <h1 class="list-header__title">Approval Requests</h1>
+      <p class="list-header__subtitle">Refreshes automatically every 5 seconds</p>
     </div>
 
-    <div class="segmented" role="tablist" aria-label="Durum filtresi">
+    <div class="segmented" role="tablist" aria-label="Status filter">
       @for (option of filterOptions; track option.value) {
         <button
           type="button"
@@ -24,18 +24,18 @@
   @if (error(); as errorMessage) {
     <div class="alert alert--error error-banner" role="alert" aria-live="polite">
       <div>
-        <span class="alert__title">Liste yüklenemedi</span>
+        <span class="alert__title">Could not load list</span>
         <span>{{ errorMessage }}</span>
       </div>
       <button type="button" class="btn btn--ghost error-banner__retry" (click)="retry()">
-        Tekrar dene
+        Retry
       </button>
     </div>
   }
 
   @if (loading()) {
     <div class="glass-card state-card" role="status" aria-live="polite">
-      <p class="state-card__title">Onay kayıtları yükleniyor…</p>
+      <p class="state-card__title">Loading approval records…</p>
     </div>
   } @else if (approvals().length === 0) {
     <div class="glass-card state-card" role="status" aria-live="polite">
@@ -43,13 +43,13 @@
       <p class="state-card__detail">{{ emptyState().detail }}</p>
     </div>
   } @else {
-    <ul class="approval-list" aria-label="Onay kayıtları listesi">
+    <ul class="approval-list" aria-label="Approval records list">
       @for (item of approvals(); track item.id) {
         <li class="approval-list__item">
           <a
             class="glass-card approval-row"
             [routerLink]="['/', item.id]"
-            [attr.aria-label]="item.tool + ' onay kaydını incele'"
+            [attr.aria-label]="item.tool + ' — inspect approval record'"
           >
             <div class="approval-row__top">
               <span class="approval-row__tool mono">{{ item.tool }}</span>
@@ -58,20 +58,20 @@
 
             <div class="approval-row__meta">
               <span class="meta-chip">
-                <span class="meta-chip__label">Ajan:</span>
+                <span class="meta-chip__label">Agent:</span>
                 <span class="meta-chip__value">{{ item.agentId }}</span>
               </span>
 
               @if (item.onBehalfOf) {
                 <span class="meta-chip">
-                  <span class="meta-chip__label">Adına:</span>
+                  <span class="meta-chip__label">On behalf of:</span>
                   <span class="meta-chip__value">{{ item.onBehalfOf }}</span>
                 </span>
               }
 
               @if (item.ruleId) {
                 <span class="meta-chip">
-                  <span class="meta-chip__label">Kural:</span>
+                  <span class="meta-chip__label">Rule:</span>
                   <span class="meta-chip__value mono">{{ item.ruleId }}</span>
                 </span>
               }
@@ -79,12 +79,12 @@
 
             <div class="approval-row__footer">
               <span class="approval-row__time">
-                Oluşturulma: {{ formatCreatedAt(item.createdAt) }}
+                Created: {{ formatCreatedAt(item.createdAt) }}
               </span>
 
               @if (item.status === 'PENDING') {
                 <span class="approval-row__countdown">
-                  <span class="approval-row__countdown-label">Kalan:</span>
+                  <span class="approval-row__countdown-label">Remaining:</span>
                   <app-countdown [expiresAt]="item.expiresAt" />
                 </span>
               }

@@ -48,6 +48,11 @@ public final class TestTokens {
         return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:admin"));
     }
 
+    /** Auditor token: {@code scope: vetogate:audit}, {@code aud: vetogate}. */
+    public static String auditor(String sub) {
+        return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:audit"));
+    }
+
     public static String token(String secret, Consumer<JwtClaimsSet.Builder> customizer) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()

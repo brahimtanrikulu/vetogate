@@ -76,6 +76,12 @@ vetogate:
       cooldown: 5m
   security:
     dev-login: false
+  audit:
+    on-failure: deny
+    checkpoint:
+      interval: 1h
+      file:
+      secret:
   # Upstream'ler: her biri ya 'url' (HTTP) ya da 'command' + 'args' (stdio).
   # Örnek için application-dev.yml dosyasına bakın.
   upstreams: {}

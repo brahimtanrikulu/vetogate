@@ -22,6 +22,7 @@ export class LoginPage implements OnInit {
   protected readonly configLoaded = signal(false);
 
   protected readonly devSubject = signal('');
+  protected readonly devAdmin = signal(false);
   protected readonly devSubmitting = signal(false);
   protected readonly devError = signal<string | null>(null);
 
@@ -52,6 +53,11 @@ export class LoginPage implements OnInit {
     }
   }
 
+  protected onDevAdminChange(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.devAdmin.set(target.checked);
+  }
+
   protected onTokenInput(event: Event): void {
     const target = event.target as HTMLTextAreaElement;
     this.rawToken.set(target.value);
@@ -68,7 +74,7 @@ export class LoginPage implements OnInit {
 
     const subject = this.devSubject().trim();
     if (subject.length === 0) {
-      this.devError.set('Kullanıcı adı zorunludur.');
+      this.devError.set('Username is required.');
       return;
     }
 
@@ -76,7 +82,7 @@ export class LoginPage implements OnInit {
     this.devError.set(null);
 
     this.api
-      .requestDevToken(subject)
+      .requestDevToken(subject, this.devAdmin())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
@@ -90,7 +96,7 @@ export class LoginPage implements OnInit {
         },
         error: (err: unknown) => {
           this.devSubmitting.set(false);
-          const parsed = parseApiError(err, 'Geliştirici tokenı alınamadı.');
+          const parsed = parseApiError(err, 'Failed to obtain developer token.');
           this.devError.set(parsed.detail);
         },
       });

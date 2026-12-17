@@ -81,6 +81,9 @@ class DevLoginTest {
 
         HttpResponse<String> circuits = get("/api/circuits", token);
         assertThat(circuits.statusCode()).isEqualTo(403);
+
+        HttpResponse<String> audit = get("/api/audit/verify", token);
+        assertThat(audit.statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -90,10 +93,11 @@ class DevLoginTest {
         assertThat(tokenResponse.statusCode()).isEqualTo(200);
         String token = JSON.readTree(tokenResponse.body()).get("token").asString();
         Jwt jwt = jwtDecoder.decode(token);
-        assertThat(jwt.getClaimAsString("scope")).isEqualTo("vetogate:approve vetogate:admin");
+        assertThat(jwt.getClaimAsString("scope")).isEqualTo("vetogate:approve vetogate:admin vetogate:audit");
 
         assertThat(get("/api/approvals", token).statusCode()).isEqualTo(200);
         assertThat(get("/api/circuits", token).statusCode()).isEqualTo(200);
+        assertThat(get("/api/audit/verify", token).statusCode()).isEqualTo(200);
     }
 
     @Test

@@ -2,26 +2,33 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { ApprovalDetailPage } from './pages/approval-detail/approval-detail';
 import { ApprovalListPage } from './pages/approval-list/approval-list';
+import { AuditPage } from './pages/audit/audit';
 import { LoginPage } from './pages/login/login';
 
 export const routes: Routes = [
   {
     path: 'login',
     component: LoginPage,
-    title: 'Giriş — Vetogate Onay',
+    title: 'Sign in — Vetogate Approvals',
+  },
+  {
+    path: 'audit',
+    component: AuditPage,
+    canActivate: [authGuard],
+    title: 'Audit — Vetogate Approvals',
   },
   {
     path: '',
     pathMatch: 'full',
     component: ApprovalListPage,
     canActivate: [authGuard],
-    title: 'Onaylar — Vetogate Onay',
+    title: 'Approvals — Vetogate Approvals',
   },
   {
     path: ':id',
     component: ApprovalDetailPage,
     canActivate: [authGuard],
-    title: 'Onay Detayı — Vetogate Onay',
+    title: 'Approval Details — Vetogate Approvals',
   },
   {
     path: '**',

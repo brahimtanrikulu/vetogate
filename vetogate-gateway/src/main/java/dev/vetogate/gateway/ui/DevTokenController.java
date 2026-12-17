@@ -53,7 +53,7 @@ public class DevTokenController {
 
     private static final String APPROVE_SCOPE = "vetogate:approve";
 
-    private static final String ADMIN_SCOPE = "vetogate:approve vetogate:admin";
+    private static final String ADMIN_SCOPE = "vetogate:approve vetogate:admin vetogate:audit";
 
     private static final Pattern SUBJECT_PATTERN = Pattern.compile("^[A-Za-z0-9._@-]{1,64}$");
 

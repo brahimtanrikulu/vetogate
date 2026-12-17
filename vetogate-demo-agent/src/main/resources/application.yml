@@ -17,6 +17,7 @@ vetogate:
     on-behalf-of: ayse
     skip-approval: false
     skip-loop: false
+    skip-audit: false
     approval-wait: 5m
     # Gateway'in senkron onay beklemesinden uzun olmalı.
     call-timeout: 90s

@@ -38,9 +38,26 @@ describe('AuthService', () => {
     expect(result.ok).toBe(true);
     expect(service.subject()).toBe('ayşe');
     expect(service.hasApproveScope()).toBe(true);
+    expect(service.hasAuditScope()).toBe(false);
     expect(service.isAuthenticated()).toBe(true);
     expect(sessionStorage.getItem('vetogate.auth.token')).toBe(token);
     expect(localStorage.length).toBe(0);
+  });
+
+  it('recognizes vetogate:audit scope from JWT claims', () => {
+    const service = TestBed.inject(AuthService);
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    const token = makeJwt({
+      sub: 'auditor',
+      exp: futureExp,
+      scope: 'vetogate:approve vetogate:admin vetogate:audit',
+    });
+
+    const result = service.setToken(token);
+
+    expect(result.ok).toBe(true);
+    expect(service.hasApproveScope()).toBe(true);
+    expect(service.hasAuditScope()).toBe(true);
   });
 
   it('rejects expired tokens', () => {

@@ -162,15 +162,23 @@ public class ApprovalRepository {
      * @return süresi dolan kayıt sayısı
      */
     public int expireDue(Instant now) {
+        return expireDueReturning(now).size();
+    }
+
+    /**
+     * Transitions all past-due {@code PENDING} records to {@code EXPIRED} and returns the expired records.
+     */
+    public List<Approval> expireDueReturning(Instant now) {
         return jdbc.sql("""
                 update approvals
                    set status = 'EXPIRED',
                        version = version + 1
                  where status = 'PENDING'
                    and expires_at <= :now
-                """)
+                """ + "returning " + SELECT_COLUMNS)
                 .param("now", toOffsetDateTime(now), Types.TIMESTAMP_WITH_TIMEZONE)
-                .update();
+                .query(this::mapRow)
+                .list();
     }
 
     /**
