@@ -1,20 +1,14 @@
 package dev.vetogate.gateway.catalog;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
+import dev.vetogate.gateway.common.CanonicalHash;
 import dev.vetogate.gateway.policy.PolicyEngine;
 import io.modelcontextprotocol.modern.McpSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.databind.MapperFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -33,14 +27,6 @@ import org.springframework.stereotype.Component;
 public class ToolPinRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(ToolPinRegistry.class);
-
-    private static final JsonMapper CANONICAL_JSON = JsonMapper.builder()
-            .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
-            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-            .changeDefaultPropertyInclusion(incl -> incl
-                    .withValueInclusion(JsonInclude.Include.NON_NULL)
-                    .withContentInclusion(JsonInclude.Include.NON_NULL))
-            .build();
 
     private final Map<String, PinState> states = new ConcurrentHashMap<>();
 
@@ -98,14 +84,7 @@ public class ToolPinRegistry {
      */
     public static String fingerprint(McpSchema.Tool tool) {
         Objects.requireNonNull(tool, "tool");
-        byte[] canonical = CANONICAL_JSON.writeValueAsBytes(PinnedTool.from(tool));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical);
-            return HexFormat.of().formatHex(digest);
-        }
-        catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algoritması bulunamadı", e);
-        }
+        return CanonicalHash.sha256Json(PinnedTool.from(tool));
     }
 
     private static String upstreamOf(String catalogName) {

@@ -25,12 +25,27 @@ public final class TestTokens {
 
     /** Geçerli token: ajan {@code agentId}, kullanıcı {@code ayse}, 5 dakika geçerli. */
     public static String agent(String agentId) {
-        return token(SECRET, claims -> claims.subject(agentId).claim("on_behalf_of", "ayse"));
+        return agent(agentId, "ayse");
+    }
+
+    /** Geçerli ajan token'ı; {@code onBehalfOf} {@code null} ise claim eklenmez. */
+    public static String agent(String agentId, String onBehalfOf) {
+        return token(SECRET, claims -> {
+            claims.subject(agentId);
+            if (onBehalfOf != null) {
+                claims.claim("on_behalf_of", onBehalfOf);
+            }
+        });
     }
 
     /** Onaycı token'ı: {@code scope: vetogate:approve}, {@code aud: vetogate}. */
     public static String approver(String sub) {
         return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:approve"));
+    }
+
+    /** Yönetici token'ı: {@code scope: vetogate:admin}, {@code aud: vetogate}. */
+    public static String admin(String sub) {
+        return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:admin"));
     }
 
     public static String token(String secret, Consumer<JwtClaimsSet.Builder> customizer) {

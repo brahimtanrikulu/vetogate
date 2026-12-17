@@ -200,8 +200,8 @@ flowchart LR
     F1["✅ Faz 1<br/>Şeffaf proxy<br/>+ kimlik"]
     F2["✅ Faz 2<br/>Politika<br/>+ risk"]
     F3["✅ Faz 3<br/>👤 İnsan onayı<br/>+ ekran"]
-    F4["🚧 Faz 4<br/>Bütçe +<br/>döngü kesici"]
-    F5["Faz 5<br/>📜 Audit zinciri"]
+    F4["✅ Faz 4<br/>Bütçe +<br/>döngü kesici"]
+    F5["🚧 Faz 5<br/>📜 Audit zinciri"]
     F6["Faz 6<br/>Demo + testler"]
     F7["Faz 7<br/>Yayın"]
 
@@ -210,9 +210,9 @@ flowchart LR
     classDef done fill:#EAF8EE,stroke:#30D158,stroke-width:3px,color:#0B3D1B
     classDef now fill:#FFF4E5,stroke:#FF9F0A,stroke-width:3px,color:#3D2200
     classDef next fill:#F2F2F7,stroke:#AEAEB2,stroke-width:1px,color:#3A3A3C
-    class F0,F1,F2,F3 done
-    class F4 now
-    class F5,F6,F7 next
+    class F0,F1,F2,F3,F4 done
+    class F5 now
+    class F6,F7 next
 ```
 
 **Şu an çalışan zincir** (Faz 1, testle ve demo ajanla kanıtlı):

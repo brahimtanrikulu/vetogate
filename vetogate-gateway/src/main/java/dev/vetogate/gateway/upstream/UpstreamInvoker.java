@@ -1,7 +1,9 @@
 package dev.vetogate.gateway.upstream;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
+import dev.vetogate.gateway.budget.BudgetService;
 import dev.vetogate.gateway.security.CallerContext;
 import io.modelcontextprotocol.modern.McpException;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -25,8 +27,11 @@ public class UpstreamInvoker {
 
     private final UpstreamClients upstreams;
 
-    public UpstreamInvoker(UpstreamClients upstreams) {
+    private final BudgetService budgetService;
+
+    public UpstreamInvoker(UpstreamClients upstreams, BudgetService budgetService) {
         this.upstreams = upstreams;
+        this.budgetService = budgetService;
     }
 
     /**
@@ -40,6 +45,7 @@ public class UpstreamInvoker {
             String upstreamTool,
             McpSchema.CallToolRequest request) {
         McpSyncClient client = requireClient(upstream);
+        long startNanos = System.nanoTime();
         try {
             return upstreams.asCaller(caller, () -> {
                 var call = client.tool(upstreamTool)
@@ -67,6 +73,9 @@ public class UpstreamInvoker {
                     .isError(true)
                     .build();
         }
+        finally {
+            recordElapsed(caller, startNanos);
+        }
     }
 
     /**
@@ -80,9 +89,20 @@ public class UpstreamInvoker {
             Map<String, Object> arguments) {
         McpSyncClient client = requireClient(upstream);
         Map<String, Object> safeArgs = arguments == null ? Map.of() : arguments;
-        return upstreams.asCaller(caller, () -> client.tool(upstreamTool)
-                .arguments(safeArgs)
-                .callOnce());
+        long startNanos = System.nanoTime();
+        try {
+            return upstreams.asCaller(caller, () -> client.tool(upstreamTool)
+                    .arguments(safeArgs)
+                    .callOnce());
+        }
+        finally {
+            recordElapsed(caller, startNanos);
+        }
+    }
+
+    private void recordElapsed(CallerContext caller, long startNanos) {
+        long elapsedMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+        budgetService.recordDuration(caller, elapsedMs);
     }
 
     private McpSyncClient requireClient(String upstream) {

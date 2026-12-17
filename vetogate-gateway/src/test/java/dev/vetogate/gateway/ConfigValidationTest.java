@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 import dev.vetogate.gateway.approval.ApprovalProperties;
+import dev.vetogate.gateway.budget.BudgetProperties;
+import dev.vetogate.gateway.budget.RedisFailureMode;
 import dev.vetogate.gateway.config.RequiredSettings;
 import dev.vetogate.gateway.security.AgentIdentityProperties;
 import dev.vetogate.gateway.upstream.UpstreamProperties;
@@ -115,5 +117,60 @@ class ConfigValidationTest {
                 .withProperty("vetogate.security.dev-hmac-secret", "y".repeat(32));
 
         assertThatCode(() -> new RequiredSettings(valid)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void invalidBudgetSettingsAreRejected() {
+        BudgetProperties.Limits validLimits = BudgetProperties.Limits.defaults();
+        BudgetProperties.Loop validLoop = BudgetProperties.Loop.defaults();
+
+        assertThatCode(() -> new BudgetProperties(true, RedisFailureMode.DENY, Duration.ofHours(1),
+                validLimits, validLoop)).doesNotThrowAnyException();
+
+        assertThatThrownBy(() -> new BudgetProperties(true, RedisFailureMode.DENY, Duration.ZERO,
+                validLimits, validLoop))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("window");
+
+        assertThatThrownBy(() -> new BudgetProperties(true, RedisFailureMode.DENY, Duration.ofSeconds(-5),
+                validLimits, validLoop))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("window");
+
+        assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(-1, Duration.ZERO, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("negatif");
+
+        assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(0, Duration.ofSeconds(-1), 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("negatif");
+
+        assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(0, Duration.ofNanos(500), 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("1ms");
+
+        assertThatThrownBy(() -> new BudgetProperties.ScopeLimits(0, Duration.ZERO, -10))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("negatif");
+
+        assertThatThrownBy(() -> new BudgetProperties.Loop(Duration.ofSeconds(60), 1, Duration.ofMinutes(5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("threshold");
+
+        assertThatThrownBy(() -> new BudgetProperties.Loop(Duration.ofSeconds(60), 0, Duration.ofMinutes(5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("threshold");
+
+        assertThatThrownBy(() -> new BudgetProperties.Loop(Duration.ZERO, 5, Duration.ofMinutes(5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("loop.window");
+
+        assertThatThrownBy(() -> new BudgetProperties.Loop(Duration.ofSeconds(60), 5, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("loop.cooldown");
+
+        assertThatThrownBy(() -> new BudgetProperties.Loop(Duration.ofSeconds(60), 5, Duration.ofSeconds(-1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("loop.cooldown");
     }
 }

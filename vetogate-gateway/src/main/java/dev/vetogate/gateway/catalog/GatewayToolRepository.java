@@ -12,6 +12,8 @@ import dev.vetogate.gateway.approval.Approval;
 import dev.vetogate.gateway.approval.ApprovalProperties;
 import dev.vetogate.gateway.approval.ApprovalService;
 import dev.vetogate.gateway.approval.ApprovalStatus;
+import dev.vetogate.gateway.budget.BudgetDecision;
+import dev.vetogate.gateway.budget.BudgetService;
 import dev.vetogate.gateway.policy.Decision;
 import dev.vetogate.gateway.policy.Effect;
 import dev.vetogate.gateway.policy.PolicyEngine;
@@ -40,7 +42,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * Yüksek riskli ({@link Risk#HIGH}) çağrılar insan onayı akışına ({@link ApprovalService})
  * yönlendirilir. Sanal {@value #CHECK_APPROVAL_TOOL} aracı her doğrulanmış ajanın
- * kataloğunda politika filtresinden muaf olarak yer alır (ADR-002).
+ * kataloğunda politika, bütçe ve döngü kontrolünden muaf olarak yer alır (ajan bekleyen
+ * onayı defalarca sorgular; ADR-002).
  */
 @Component
 public class GatewayToolRepository implements McpSyncToolRepository {
@@ -75,17 +78,21 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private final ApprovalProperties approvalProperties;
 
+    private final BudgetService budgetService;
+
     public GatewayToolRepository(
             UpstreamToolCatalog catalog,
             UpstreamInvoker upstreamInvoker,
             PolicyEngine policy,
             ApprovalService approvals,
-            ApprovalProperties approvalProperties) {
+            ApprovalProperties approvalProperties,
+            BudgetService budgetService) {
         this.catalog = catalog;
         this.upstreamInvoker = upstreamInvoker;
         this.policy = policy;
         this.approvals = approvals;
         this.approvalProperties = approvalProperties;
+        this.budgetService = budgetService;
     }
 
     @Override
@@ -117,7 +124,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 .orElse(null);
     }
 
-    /** Politika ve risk kararını uygular; HIGH riskli çağrıları insan onayı akışına sokar. */
+    /** Politika, bütçe/döngü ve risk kararını uygular; HIGH riskli çağrıları insan onayı akışına sokar. */
     private McpSchema.CallToolOutcome handle(CallerContext caller, UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request) {
         String toolName = entry.definition().name();
@@ -135,6 +142,13 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             return errorResult("Politika reddetti (kural: " + ruleLabel
                     + ", sürüm: " + decision.policyVersion() + "). Korelasyon: " + caller.correlationId());
         }
+
+        BudgetDecision budgetDecision = budgetService.checkAndConsume(
+                caller, toolName, request.arguments(), request.meta());
+        if (!(budgetDecision instanceof BudgetDecision.Allowed)) {
+            return budgetRejectionResult(caller, toolName, budgetDecision);
+        }
+
         if (decision.risk() == Risk.HIGH) {
             return handleHighRisk(caller, entry, request, decision);
         }
@@ -182,7 +196,10 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         return pendingErrorResult(current);
     }
 
-    /** Sanal {@code gateway.check_approval} aracını işler. */
+    /**
+     * Sanal {@code gateway.check_approval} aracını işler.
+     * Bütçe ve döngü kontrolünden muaftır; ajan bekleyen onayı defalarca sorgulayabilir.
+     */
     private McpSchema.CallToolResult handleCheckApproval(CallerContext caller, McpSchema.CallToolRequest request) {
         UUID approvalId = parseApprovalId(request.arguments());
         if (approvalId == null) {
@@ -265,6 +282,76 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         Map<String, Object> structured = new LinkedHashMap<>();
         structured.put("approval_id", approval.id().toString());
         structured.put("status", ApprovalStatus.EXPIRED.name());
+        return McpSchema.CallToolResult.builder()
+                .addContent(McpSchema.TextContent.builder(message).build())
+                .structuredContent(structured)
+                .isError(true)
+                .build();
+    }
+
+    private McpSchema.CallToolResult budgetRejectionResult(
+            CallerContext caller,
+            String toolName,
+            BudgetDecision decision) {
+        return switch (decision) {
+            case BudgetDecision.BudgetExceeded exceeded -> {
+                log.info("Çağrı bütçe nedeniyle reddedildi: tool={} agent={} on_behalf_of={} session={} "
+                        + "correlation={} sebep=budget_exceeded({}:{}, limit={})",
+                        toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
+                        caller.correlationId(), exceeded.scope(), exceeded.metric(), exceeded.limit());
+                Map<String, Object> structured = new LinkedHashMap<>();
+                structured.put("vetogate_error", "budget_exceeded");
+                structured.put("scope", exceeded.scope());
+                structured.put("metric", exceeded.metric());
+                structured.put("limit", exceeded.limit());
+                structured.put("retry_after_seconds", exceeded.retryAfterSeconds());
+                String message = "Bütçe limiti aşıldı (kapsam: " + exceeded.scope()
+                        + ", metrik: " + exceeded.metric()
+                        + ", limit: " + exceeded.limit() + "). "
+                        + exceeded.retryAfterSeconds() + " saniye sonra tekrar deneyin.";
+                yield structuredErrorResult(message, structured);
+            }
+            case BudgetDecision.LoopDetected loop -> {
+                log.info("Çağrı döngü kesici tarafından reddedildi: tool={} agent={} on_behalf_of={} session={} "
+                        + "correlation={} sebep=loop_detected(retry_after={}s)",
+                        toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
+                        caller.correlationId(), loop.retryAfterSeconds());
+                Map<String, Object> structured = new LinkedHashMap<>();
+                structured.put("vetogate_error", "loop_detected");
+                structured.put("tool", loop.tool());
+                structured.put("retry_after_seconds", loop.retryAfterSeconds());
+                String message = "Döngü tespit edildi; '" + loop.tool()
+                        + "' aracı için devre açıldı. " + loop.retryAfterSeconds()
+                        + " saniye sonra tekrar deneyin.";
+                yield structuredErrorResult(message, structured);
+            }
+            case BudgetDecision.Unavailable ignored -> {
+                log.info("Çağrı bütçe servisi erişilemediği için reddedildi: tool={} agent={} on_behalf_of={} "
+                        + "session={} correlation={} sebep=budget_unavailable",
+                        toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
+                        caller.correlationId());
+                Map<String, Object> structured = new LinkedHashMap<>();
+                structured.put("vetogate_error", "budget_unavailable");
+                yield structuredErrorResult(
+                        "Bütçe servisine ulaşılamıyor; güvenlik için çağrı reddedildi",
+                        structured);
+            }
+            case BudgetDecision.InvalidTokenDeclaration ignored -> {
+                log.info("Çağrı geçersiz token beyanı nedeniyle reddedildi: tool={} agent={} on_behalf_of={} "
+                        + "session={} correlation={} sebep=invalid_token_declaration",
+                        toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
+                        caller.correlationId());
+                Map<String, Object> structured = new LinkedHashMap<>();
+                structured.put("vetogate_error", "invalid_token_declaration");
+                yield structuredErrorResult(
+                        "Geçersiz token beyanı ('vetogate/tokens'): negatif olmayan bir tam sayı olmalı",
+                        structured);
+            }
+            case BudgetDecision.Allowed ignored -> throw new IllegalStateException("Beklenmeyen Allowed kararı");
+        };
+    }
+
+    private static McpSchema.CallToolResult structuredErrorResult(String message, Map<String, Object> structured) {
         return McpSchema.CallToolResult.builder()
                 .addContent(McpSchema.TextContent.builder(message).build())
                 .structuredContent(structured)

@@ -12,6 +12,12 @@ spring:
     url: ${VETOGATE_DB_URL:}
     username: ${VETOGATE_DB_USER:}
     password: ${VETOGATE_DB_PASSWORD:}
+  data:
+    redis:
+      host: ${VETOGATE_REDIS_HOST:localhost}
+      port: ${VETOGATE_REDIS_PORT:6379}
+      timeout: 500ms
+      connect-timeout: 500ms
   docker:
     compose:
       enabled: false
@@ -47,6 +53,27 @@ vetogate:
     ui-base-url: http://localhost:8080/approvals
     webhook-url:
     webhook-secret:
+  budget:
+    enabled: true
+    on-redis-failure: deny
+    window: 1h
+    limits:
+      session:
+        calls: 100
+        duration: 0
+        tokens: 0
+      agent:
+        calls: 1000
+        duration: 0
+        tokens: 0
+      user:
+        calls: 500
+        duration: 0
+        tokens: 0
+    loop:
+      window: 60s
+      threshold: 5
+      cooldown: 5m
   security:
     dev-login: false
   # Upstream'ler: her biri ya 'url' (HTTP) ya da 'command' + 'args' (stdio).

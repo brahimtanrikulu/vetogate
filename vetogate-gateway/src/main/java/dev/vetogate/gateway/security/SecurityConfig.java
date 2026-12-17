@@ -63,6 +63,8 @@ public class SecurityConfig {
 
     private static final String APPROVE_AUTHORITY = "SCOPE_vetogate:approve";
 
+    private static final String ADMIN_AUTHORITY = "SCOPE_vetogate:admin";
+
     // Angular bileşen stillerini çalışma zamanında <style> olarak eklediği için
     // style-src 'unsafe-inline' gerekir.
     private static final String UI_CSP = "default-src 'self'; script-src 'self'; "
@@ -124,11 +126,14 @@ public class SecurityConfig {
         return http
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY)
+                        .requestMatchers("/api/circuits", "/api/circuits/**").hasAuthority(ADMIN_AUTHORITY)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.jwt(jwt -> { }))
                 .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, ex) -> {
-                    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
-                            "Bu işlem için onay yetkisi (vetogate:approve) gerekli");
+                    String detail = request.getRequestURI().startsWith("/api/circuits")
+                            ? "Bu işlem için yönetici yetkisi (vetogate:admin) gerekli"
+                            : "Bu işlem için onay yetkisi (vetogate:approve) gerekli";
+                    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
                     problem.setTitle("Yetkisiz işlem");
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
