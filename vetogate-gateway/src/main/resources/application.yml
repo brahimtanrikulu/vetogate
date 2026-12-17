@@ -28,6 +28,10 @@ logging:
 vetogate:
   catalog:
     ttl: 30s
+  policy:
+    # Zorunlu (classpath:... ya da file:...). Boşsa gateway başlamaz.
+    location: ${VETOGATE_POLICY_LOCATION:}
+    on-pin-change: block
   # Upstream'ler: her biri ya 'url' (HTTP) ya da 'command' + 'args' (stdio).
   # Örnek için application-dev.yml dosyasına bakın.
   upstreams: {}

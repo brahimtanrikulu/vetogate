@@ -84,7 +84,11 @@ Yapılacaklar:
 - Örnek ajan ya da MCP Inspector iki sunucunun araçlarını tek katalogda görüp çağırabiliyor.
 - Kimliksiz istek 401 alıyor.
 
-## Faz 2 — Policy motoru ve risk sınıflandırma
+## Faz 2 — Policy motoru ve risk sınıflandırma ✅ (17 Aralık 2026)
+
+Sonuç: YAML policy (deny-by-default, ilk eşleşen kazanır), risk seviyeleri, SSRF allowlist,
+schema pinning. Kodu Gemini 4 Neon yazdı, Claude denetledi. 124 test geçti. Ayrıntı:
+[faz2/sonuc.md](faz2/sonuc.md).
 
 Yapılacaklar:
 - YAML kurallar:

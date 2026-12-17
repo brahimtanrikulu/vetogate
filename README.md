@@ -54,8 +54,8 @@ Cursor, Python ajanı) kullanılırsa bu koruma ortadan kalkar. Vetogate ajanın
 |---|---|---|
 | 🔀 | Birden çok MCP sunucusunu tek katalogda toplama (`payments.get_balance`), HTTP ve stdio | ✅ Faz 1 |
 | 🪪 | Ajan ve kullanıcı kimliği (JWT), oturum ve korelasyon kimliği; token'sız istek 401 | ✅ Faz 1 |
-| 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`) | 🚧 Faz 2 |
-| 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | Faz 2 |
+| 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`), SSRF allowlist | ✅ Faz 2 |
+| 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | ✅ Faz 2 |
 | 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | Faz 3 |
 | ⚡ | Bütçe, hız limiti, döngü kesici | Faz 4 |
 | 📜 | SHA-256 hash zincirli audit + `verify` | Faz 5 |
@@ -105,7 +105,6 @@ Beklenen çıktı:
 3) Birleşik katalog
    - payments.get_balance: Bir hesabın bakiyesini döner.
    - payments.refund_payment: Bir ödemeyi iade eder ve iade kimliği döner.
-   - db.delete_customer: Bir müşteri kaydını kalıcı olarak siler.
    - db.read_customer: Bir müşteri kaydını okur.
 4) Çağrılar
    db.read_customer {customerId=C-1} -> C-1: Demo Müşteri Bir, segment: bireysel
@@ -119,6 +118,28 @@ Beklenen çıktı:
 |---|---|
 | `VETOGATE_REQUEST_STATE_SECRET` | Çok turlu MCP isteklerinin durumunu imzalar (en az 32 bayt) |
 | `spring.security.oauth2.resourceserver.jwt.issuer-uri` (ya da `jwk-set-uri`) ve `audiences` | Ajan token'larını kimlik sağlayıcınızla doğrular |
+| `VETOGATE_POLICY_LOCATION` | Policy dosyası, ör. `file:/etc/vetogate/policy.yml` |
+
+Policy örneği (ilk eşleşen kural karar verir, eşleşme yoksa ret):
+
+```yaml
+version: "2026-12-17.1"
+rules:
+  - id: read-only
+    tools: ["payments.get_balance", "db.read_*"]
+    effect: allow
+    risk: LOW                 # LOW: geçir · MEDIUM: logla ve geçir · HIGH: insan onayı
+  - id: big-refund
+    tools: ["payments.refund_payment"]
+    when: [{arg: amount, op: gt, value: 1000}]
+    effect: allow
+    risk: HIGH
+  - id: no-delete
+    tools: ["db.delete_*"]
+    effect: deny
+```
+
+`db.delete_customer` dev policy'de yasak olduğu için demo katalogda görünmez.
 
 Upstream tanımı (`application.yml`):
 
@@ -136,7 +157,8 @@ vetogate:
 
 ```
 vetogate-gateway/          Gateway (asıl ürün)
-  catalog/                 Tek çağrı noktası ve birleşik katalog
+  catalog/                 Tek çağrı noktası, birleşik katalog, schema pinning
+  policy/                  YAML policy yükleyici ve karar motoru
   security/                JWT doğrulama, ajan/kullanıcı/oturum kimliği
   upstream/                Arkadaki MCP sunucularına HTTP ve stdio bağlantıları
   web/                     Korelasyon kimliği
@@ -149,11 +171,12 @@ docs/
   ARASTIRMA.md             Pazar ve teknik araştırma
   adr/                     Mimari karar kayıtları
   faz0/                    İsim kontrolü, sürümler, ilk deneme sonucu
-  faz1/                    Faz 1 sonucu ve bilinen eksikler
+  faz1/, faz2/             Faz sonuçları ve bilinen eksikler
 ```
 
 ## Durum
 
-🚧 **Erken geliştirme.** Faz 0 ve Faz 1 tamamlandı: gateway iki MCP sunucusunu kimlik
-doğrulamalı tek katalogda sunuyor. Sırada politika motoru (Faz 2) var.
+🚧 **Erken geliştirme.** Faz 0, 1 ve 2 tamamlandı: kimlik doğrulamalı tek katalog, YAML
+policy ve schema pinning çalışıyor. Yüksek riskli çağrılar şimdilik reddediliyor; insan onayı
+akışı Faz 3'te.
 Henüz üretimde kullanılmaya uygun değil.
