@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.util.UUID;
 
 import dev.vetogate.gateway.support.PostgresTestConfig;
+import dev.vetogate.gateway.support.RedisTestConfig;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -25,7 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import(PostgresTestConfig.class)
+@Import({ PostgresTestConfig.class, RedisTestConfig.class })
 class UiSecurityTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();

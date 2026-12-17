@@ -11,6 +11,7 @@ import java.util.Map;
 
 import dev.vetogate.gateway.GatewayApplication;
 import dev.vetogate.gateway.support.PostgresTestConfig;
+import dev.vetogate.gateway.support.RedisTestConfig;
 import dev.vetogate.gateway.support.TestTokens;
 import dev.vetogate.gateway.support.TestUpstreams;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -106,6 +107,8 @@ class ApprovalRestartTest {
                         "--spring.datasource.url=" + postgres.getJdbcUrl(),
                         "--spring.datasource.username=" + postgres.getUsername(),
                         "--spring.datasource.password=" + postgres.getPassword(),
+                        "--spring.data.redis.host=" + RedisTestConfig.host(),
+                        "--spring.data.redis.port=" + RedisTestConfig.port(),
                         "--vetogate.upstreams.payments.url=" + paymentsUrl,
                         "--vetogate.approval.sync-wait=200ms");
     }

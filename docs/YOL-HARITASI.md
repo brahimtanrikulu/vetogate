@@ -57,6 +57,7 @@ Yapılacaklar:
   - ADR-002: Onay beklerken bağlantı stratejisi (Tasks / `input_required` / kısa senkron).
   - ADR-003: Oturum tanımı (protokolde oturum kalmadı).
   - ADR-004: Neden Postgres + Redis.
+  - ADR-005: Bütçe sayaçları ve döngü kesici (Faz 4).
 
 **Bitti:**
 - Spike tek bir `tools/call` isteğini uçtan uca iletiyor ve bunu bir test kanıtlıyor.
@@ -142,7 +143,11 @@ Yapılacaklar:
 - Süresi dolan çağrı upstream'e hiç gitmiyor.
 - Aynı onayın iki kez uygulanmadığı testle kanıtlı.
 
-## Faz 4 — Bütçe, rate limit ve döngü kesici
+## Faz 4 — Bütçe, rate limit ve döngü kesici ✅
+
+**18 Aralık 2026:** Redis'te tek Lua script'le atomik bütçe (oturum, ajan, kullanıcı) ve
+döngü kesici, devre yönetim API'si, Redis kapalıyken ret. Üç "bitti" kriteri de testle
+kanıtlı. Kararlar: [ADR-005](adr/ADR-005-butce-ve-dongu-kesici.md). Ayrıntı: [faz4/sonuc.md](faz4/sonuc.md).
 
 Yapılacaklar:
 - Redis sayaçları: oturum, ajan ve kullanıcı başına çağrı sayısı, toplam süre ve

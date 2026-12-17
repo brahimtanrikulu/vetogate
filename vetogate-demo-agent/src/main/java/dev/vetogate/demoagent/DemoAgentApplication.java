@@ -21,6 +21,8 @@ import io.modelcontextprotocol.modern.client.McpClient;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
 import io.modelcontextprotocol.modern.client.transport.HttpClientMcpTransport;
 import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -45,6 +47,10 @@ public class DemoAgentApplication {
 
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(3);
 
+    private static final int MAX_LOOP_ATTEMPTS = 10;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     /** Konsol kod sayfasından bağımsız olarak UTF-8 yazar (loglarla aynı). */
     private static final PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true,
             StandardCharsets.UTF_8);
@@ -60,6 +66,7 @@ public class DemoAgentApplication {
             @Value("${vetogate.demo.agent-id}") String agentId,
             @Value("${vetogate.demo.on-behalf-of}") String onBehalfOf,
             @Value("${vetogate.demo.skip-approval:false}") boolean skipApproval,
+            @Value("${vetogate.demo.skip-loop:false}") boolean skipLoop,
             @Value("${vetogate.demo.approval-wait:5m}") Duration approvalWait,
             @Value("${vetogate.demo.call-timeout:90s}") Duration callTimeout) {
         return args -> {
@@ -90,6 +97,10 @@ public class DemoAgentApplication {
 
             if (!skipApproval) {
                 runApprovalScenario(gateway, onBehalfOf, approvalWait);
+            }
+
+            if (!skipLoop) {
+                runLoopAndResetScenario(gateway, gatewayUrl, secret, agentId);
             }
         };
     }
@@ -135,6 +146,88 @@ public class DemoAgentApplication {
             return;
         }
         out.println("   Bekleme süresi doldu (" + approvalWait + "); onay hâlâ bekliyor: " + approvalUrl);
+    }
+
+    private static void runLoopAndResetScenario(
+            McpSyncClient gateway,
+            String gatewayUrl,
+            String secret,
+            String agentId) throws Exception {
+        out.println("6) Döngü senaryosu");
+        Map<String, Object> args = Map.of("customerId", "C-2");
+        boolean tripped = false;
+        for (int attempt = 1; attempt <= MAX_LOOP_ATTEMPTS; attempt++) {
+            McpSchema.CallToolResult result = gateway.tool("db.read_customer")
+                    .arguments(args)
+                    .call();
+            out.println("   [" + attempt + "] db.read_customer " + args + " -> " + text(result));
+            if ("loop_detected".equals(stringField(structuredContent(result), "vetogate_error"))) {
+                out.println("   Döngü kesici devreye girdi (" + attempt + "'inci çağrı)");
+                tripped = true;
+                break;
+            }
+        }
+        if (!tripped) {
+            out.println("   Döngü kesici " + MAX_LOOP_ATTEMPTS + " denemede devreye girmedi; sıfırlama atlanıyor.");
+            return;
+        }
+
+        out.println("7) Elle sıfırlama");
+        String baseUrl = apiBaseUrl(gatewayUrl);
+        String adminToken = devAdminToken(secret, "demo-admin", Duration.ofMinutes(5));
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            HttpRequest listReq = HttpRequest.newBuilder(URI.create(baseUrl + "/api/circuits"))
+                    .header("Authorization", "Bearer " + adminToken)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> listRes = http.send(listReq, HttpResponse.BodyHandlers.ofString());
+            if (listRes.statusCode() != 200) {
+                out.println("   Açık devreler okunamadı: HTTP " + listRes.statusCode());
+                return;
+            }
+
+            String circuitId = null;
+            JsonNode circuits = JSON.readTree(listRes.body());
+            for (JsonNode item : circuits) {
+                if ("db.read_customer".equals(item.path("tool").asString(""))
+                        && agentId.equals(item.path("agentId").asString(""))) {
+                    circuitId = item.path("id").asString("");
+                    break;
+                }
+            }
+            if (circuitId == null || circuitId.isBlank()) {
+                out.println("   db.read_customer için açık devre bulunamadı.");
+                return;
+            }
+            out.println("   Açık devre bulundu: id=" + circuitId + " (tool=db.read_customer)");
+
+            HttpRequest deleteReq = HttpRequest.newBuilder(URI.create(baseUrl + "/api/circuits/" + circuitId))
+                    .header("Authorization", "Bearer " + adminToken)
+                    .DELETE()
+                    .build();
+            HttpResponse<Void> deleteRes = http.send(deleteReq, HttpResponse.BodyHandlers.discarding());
+            out.println("   DELETE /api/circuits/" + circuitId + " -> HTTP " + deleteRes.statusCode());
+
+            McpSchema.CallToolResult retry = gateway.tool("db.read_customer")
+                    .arguments(args)
+                    .call();
+            if (Boolean.TRUE.equals(retry.isError())) {
+                out.println("   Sıfırlama sonrası çağrı hata verdi: " + text(retry));
+            }
+            else {
+                out.println("   Sıfırlama sonrası çağrı geçti: " + text(retry));
+            }
+        }
+    }
+
+    private static String apiBaseUrl(String gatewayUrl) {
+        URI uri = URI.create(gatewayUrl);
+        String path = uri.getPath();
+        if (path != null && path.endsWith("/mcp")) {
+            path = path.substring(0, path.length() - "/mcp".length());
+        }
+        return URI.create(uri.getScheme() + "://" + uri.getAuthority() + (path == null ? "" : path)).toString();
     }
 
     private static void printFinalOutcome(McpSchema.CallToolResult result, String status) {
@@ -186,6 +279,22 @@ public class DemoAgentApplication {
         try (HttpClient http = HttpClient.newHttpClient()) {
             return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         }
+    }
+
+    /** Yerel geliştirme yönetici token'ı ({@code scope: vetogate:admin}). */
+    private static String devAdminToken(String secret, String subject, Duration ttl) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(subject)
+                .claim("scope", "vetogate:admin")
+                .audience(List.of("vetogate"))
+                .issuedAt(now)
+                .expiresAt(now.plus(ttl))
+                .build();
+        var key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        return new NimbusJwtEncoder(new ImmutableSecret<>(key))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
     }
 
     /** Yerel geliştirme token'ı (HS256). Üretimde token kimlik sağlayıcıdan alınır. */

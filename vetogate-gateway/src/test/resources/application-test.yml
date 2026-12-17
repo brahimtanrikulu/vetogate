@@ -1,5 +1,9 @@
 # Test profili: sabit test anahtarları. Upstream adresleri testte dinamik verilir.
 spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 2
+      minimum-idle: 0
   ai:
     mcp:
       server:
@@ -18,3 +22,19 @@ vetogate:
     expiry-check: 1h
   security:
     dev-hmac-secret: test-only-hmac-secret-0123456789-abcdef
+  budget:
+    limits:
+      session:
+        calls: 10000
+        duration: 0
+        tokens: 0
+      agent:
+        calls: 100000
+        duration: 0
+        tokens: 0
+      user:
+        calls: 50000
+        duration: 0
+        tokens: 0
+    loop:
+      threshold: 1000

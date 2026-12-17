@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import dev.vetogate.gateway.support.PostgresTestConfig;
+import dev.vetogate.gateway.support.RedisTestConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -34,7 +35,7 @@ import org.springframework.test.context.TestPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestPropertySource(properties = "vetogate.security.dev-login=true")
-@Import(PostgresTestConfig.class)
+@Import({ PostgresTestConfig.class, RedisTestConfig.class })
 class DevLoginTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -77,6 +78,33 @@ class DevLoginTest {
 
         HttpResponse<String> approvals = get("/api/approvals", token);
         assertThat(approvals.statusCode()).isEqualTo(200);
+
+        HttpResponse<String> circuits = get("/api/circuits", token);
+        assertThat(circuits.statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void issuesAdminTokenWhenAdminFlagIsTrue() throws Exception {
+        HttpResponse<String> tokenResponse = post("/api/dev/token", "{\"subject\":\"mehmet\",\"admin\":true}");
+
+        assertThat(tokenResponse.statusCode()).isEqualTo(200);
+        String token = JSON.readTree(tokenResponse.body()).get("token").asString();
+        Jwt jwt = jwtDecoder.decode(token);
+        assertThat(jwt.getClaimAsString("scope")).isEqualTo("vetogate:approve vetogate:admin");
+
+        assertThat(get("/api/approvals", token).statusCode()).isEqualTo(200);
+        assertThat(get("/api/circuits", token).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void adminFalseDoesNotGrantAdminScope() throws Exception {
+        HttpResponse<String> tokenResponse = post("/api/dev/token", "{\"subject\":\"mehmet\",\"admin\":false}");
+
+        assertThat(tokenResponse.statusCode()).isEqualTo(200);
+        String token = JSON.readTree(tokenResponse.body()).get("token").asString();
+        Jwt jwt = jwtDecoder.decode(token);
+        assertThat(jwt.getClaimAsString("scope")).isEqualTo("vetogate:approve");
+        assertThat(get("/api/circuits", token).statusCode()).isEqualTo(403);
     }
 
     @ParameterizedTest

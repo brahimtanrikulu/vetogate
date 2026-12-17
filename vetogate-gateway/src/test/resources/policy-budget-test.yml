@@ -1,0 +1,37 @@
+# Bütçe entegrasyon test politikası: her ajan kendi izole kimliğiyle test çalıştırabilir.
+version: "2026-12-18.budget-test"
+rules:
+  - id: read-only
+    description: "Okuma araçları"
+    tools:
+      - "payments.get_balance"
+    effect: allow
+    risk: LOW
+
+  - id: deny-negative-refund
+    description: "Negatif iade tutarı yasak"
+    tools:
+      - "payments.refund_payment"
+    when:
+      - arg: amount
+        op: lt
+        value: 0
+    effect: deny
+
+  - id: high-value-refund
+    description: "1000 üzeri iade insan onayı gerektirir"
+    tools:
+      - "payments.refund_payment"
+    when:
+      - arg: amount
+        op: gt
+        value: 1000
+    effect: allow
+    risk: HIGH
+
+  - id: standard-refund
+    description: "Küçük tutarlı iade"
+    tools:
+      - "payments.refund_payment"
+    effect: allow
+    risk: MEDIUM

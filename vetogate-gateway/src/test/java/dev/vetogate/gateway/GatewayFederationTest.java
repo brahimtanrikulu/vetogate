@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import dev.vetogate.gateway.support.PostgresTestConfig;
+import dev.vetogate.gateway.support.RedisTestConfig;
 import dev.vetogate.gateway.support.TestTokens;
 import dev.vetogate.gateway.support.TestUpstreams;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -44,7 +45,7 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import(PostgresTestConfig.class)
+@Import({ PostgresTestConfig.class, RedisTestConfig.class })
 class GatewayFederationTest {
 
     private static ConfigurableApplicationContext payments;

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import dev.vetogate.gateway.support.PostgresTestConfig;
+import dev.vetogate.gateway.support.RedisTestConfig;
 import io.modelcontextprotocol.modern.McpSchema;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestConfig.class)
+@Import({ PostgresTestConfig.class, RedisTestConfig.class })
 class ApprovalRepositoryTest {
 
     @Autowired

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import dev.vetogate.gateway.support.PostgresTestConfig;
+import dev.vetogate.gateway.support.RedisTestConfig;
 import dev.vetogate.gateway.support.TestTokens;
 import dev.vetogate.gateway.support.TestUpstreams;
 import dev.vetogate.testupstream.RugServer;
@@ -33,7 +34,7 @@ import org.springframework.test.context.TestPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import(PostgresTestConfig.class)
+@Import({ PostgresTestConfig.class, RedisTestConfig.class })
 @TestPropertySource(properties = {
         "vetogate.policy.location=classpath:policy-rug-test.yml",
         "vetogate.policy.on-pin-change=high"

@@ -53,6 +53,8 @@ public class DevTokenController {
 
     private static final String APPROVE_SCOPE = "vetogate:approve";
 
+    private static final String ADMIN_SCOPE = "vetogate:approve vetogate:admin";
+
     private static final Pattern SUBJECT_PATTERN = Pattern.compile("^[A-Za-z0-9._@-]{1,64}$");
 
     private final JwtEncoder encoder;
@@ -87,10 +89,11 @@ public class DevTokenController {
 
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         Instant expiresAt = now.plus(TOKEN_TTL);
+        String scope = Boolean.TRUE.equals(request.admin()) ? ADMIN_SCOPE : APPROVE_SCOPE;
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .subject(subject)
                 .audience(List.of(audience))
-                .claim("scope", APPROVE_SCOPE)
+                .claim("scope", scope)
                 .issuedAt(now)
                 .expiresAt(expiresAt);
         if (!"sub".equals(agentClaim)) {
@@ -120,8 +123,8 @@ public class DevTokenController {
         return body;
     }
 
-    /** Geliştirici token isteği gövdesi. */
-    public record DevTokenRequest(String subject) {
+    /** Geliştirici token isteği gövdesi ({@code admin=true} ise yönetici yetkisi de eklenir). */
+    public record DevTokenRequest(String subject, Boolean admin) {
     }
 
     /** Üretilen geliştirici token yanıtı. */

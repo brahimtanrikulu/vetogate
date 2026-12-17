@@ -57,7 +57,7 @@ Cursor, Python ajanı) kullanılırsa bu koruma ortadan kalkar. Vetogate ajanın
 | 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`), SSRF allowlist | ✅ Faz 2 |
 | 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | ✅ Faz 2 |
 | 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | ✅ Faz 3 (API + ekran) |
-| ⚡ | Bütçe, hız limiti, döngü kesici | Faz 4 |
+| ⚡ | Bütçe ve hız limiti (oturum/ajan/kullanıcı), döngü kesici, Redis kapalıyken ret | ✅ Faz 4 |
 | 📜 | SHA-256 hash zincirli audit + `verify` | Faz 5 |
 | 🎬 | `docker compose up` ile tek komutta demo | Faz 6 |
 
@@ -94,7 +94,8 @@ Elle çalıştırma (bir kez `install`, sonra üç terminal):
 ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
 
 # 3) Örnek ajan: 401'i gösterir, kataloğu listeler, araç çağırır, sonra onaya düşen
-#    bir iade ister ve onay gelene kadar bekler (en çok 5 dk)
+#    bir iade ister ve onay gelene kadar bekler (en çok 5 dk), son olarak döngü
+#    kesiciyi tetikler ve devreyi yönetim API'siyle sıfırlar
 ./mvnw -pl vetogate-demo-agent spring-boot:run
 
 # 4) Ajanın yazdığı linki tarayıcıda açın: http://localhost:8080/approvals/<id>
@@ -119,6 +120,12 @@ Beklenen çıktı:
    Onaya düşecek iade deneniyor (≈30 sn bekleme)…
    Onay bekleniyor: http://localhost:8080/approvals/33e368f7-…
    Onaylandı, sonuç: İade yapıldı: ACC-1 1500.0 (refund 2ab70c91-…)
+6) Döngü senaryosu
+   [1..4] db.read_customer {customerId=C-2} -> C-2: Demo Müşteri İki, segment: kurumsal
+   [5] db.read_customer {customerId=C-2} -> Döngü tespit edildi; … devre açıldı.
+7) Elle sıfırlama
+   DELETE /api/circuits/5185…c329 -> HTTP 204
+   Sıfırlama sonrası çağrı geçti: C-2: Demo Müşteri İki, segment: kurumsal
 ```
 
 `dev` profili herkese açık sabit anahtarlar kullanır, yalnız yerel geliştirme içindir.
@@ -130,6 +137,7 @@ Beklenen çıktı:
 | `spring.security.oauth2.resourceserver.jwt.issuer-uri` (ya da `jwk-set-uri`) ve `audiences` | Ajan token'larını kimlik sağlayıcınızla doğrular |
 | `VETOGATE_POLICY_LOCATION` | Policy dosyası, ör. `file:/etc/vetogate/policy.yml` |
 | `VETOGATE_DB_URL`, `VETOGATE_DB_USER`, `VETOGATE_DB_PASSWORD` | Onay kayıtları için PostgreSQL |
+| `VETOGATE_REDIS_HOST`, `VETOGATE_REDIS_PORT` | Bütçe sayaçları ve döngü kesici. Ulaşılamazsa çağrılar reddedilir (`vetogate.budget.on-redis-failure`) |
 
 Policy örneği (ilk eşleşen kural karar verir, eşleşme yoksa ret):
 
@@ -196,6 +204,7 @@ vetogate-gateway/          Gateway (asıl ürün)
   catalog/                 Tek çağrı noktası, birleşik katalog, schema pinning
   policy/                  YAML policy yükleyici ve karar motoru
   approval/                Onay durum makinesi, REST API, webhook (Postgres)
+  budget/                  Bütçe sayaçları, döngü kesici, devre API'si (Redis)
   ui/                      Onay ekranını sunma, geliştirici girişi
   security/                JWT doğrulama, ajan/kullanıcı/oturum kimliği
   upstream/                Arkadaki MCP sunucularına HTTP ve stdio bağlantıları
@@ -210,12 +219,12 @@ docs/
   ARASTIRMA.md             Pazar ve teknik araştırma
   adr/                     Mimari karar kayıtları
   faz0/                    İsim kontrolü, sürümler, ilk deneme sonucu
-  faz1/, faz2/, faz3/      Faz sonuçları ve bilinen eksikler
+  faz1/ … faz4/            Faz sonuçları ve bilinen eksikler
 ```
 
 ## Durum
 
-🚧 **Erken geliştirme.** Faz 0–3 tamamlandı: kimlik doğrulamalı tek katalog, YAML policy,
-schema pinning, Postgres'te kalıcı insan onayı akışı ve onay ekranı çalışıyor. Sırada
-bütçe, hız limiti ve döngü kesici (Redis, Faz 4) var.
+🚧 **Erken geliştirme.** Faz 0–4 tamamlandı: kimlik doğrulamalı tek katalog, YAML policy,
+schema pinning, Postgres'te kalıcı insan onayı akışı, onay ekranı, bütçe ve döngü kesici
+çalışıyor. Sırada hash zincirli audit (Faz 5) var.
 Henüz üretimde kullanılmaya uygun değil.
