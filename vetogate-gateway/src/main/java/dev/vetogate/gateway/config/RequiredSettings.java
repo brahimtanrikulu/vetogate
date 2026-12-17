@@ -4,11 +4,11 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Gateway'in güvenli çalışması için zorunlu ayarlar. Eksikse uygulama başlamaz.
+ * Required settings for safe gateway operation. The application fails to start if any is missing.
  * <p>
- * {@code request-state-secret}: MRTR {@code requestState} değerlerini imzalayan anahtar.
- * Verilmezse Spring AI her süreçte rastgele bir anahtar üretir; yeniden başlatmada ve çok
- * örnekli çalışmada yarım kalan çok turlu istekler bozulur.
+ * {@code request-state-secret}: key used to sign MRTR {@code requestState} values.
+ * If omitted, Spring AI generates a random key per process, breaking in-flight multi-turn
+ * requests across restarts and multiple instances.
  */
 @Component
 public class RequiredSettings {
@@ -23,15 +23,15 @@ public class RequiredSettings {
         String secret = environment.getProperty(REQUEST_STATE_SECRET);
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(REQUEST_STATE_SECRET
-                    + " zorunlu (en az 32 bayt). VETOGATE_REQUEST_STATE_SECRET ortam değişkeniyle verin"
-                    + " ya da yerelde 'dev' profiliyle çalıştırın.");
+                    + " is required (at least 32 bytes). Set the VETOGATE_REQUEST_STATE_SECRET environment variable"
+                    + " or run locally with the 'dev' profile.");
         }
         boolean devLogin = Boolean.parseBoolean(environment.getProperty(DEV_LOGIN, "false"));
         String devSecret = environment.getProperty(DEV_HMAC_SECRET);
         if (devLogin && (devSecret == null || devSecret.isBlank())) {
-            throw new IllegalStateException(DEV_LOGIN + "=true iken " + DEV_HMAC_SECRET
-                    + " boş olamaz. Geliştirici girişi için en az 32 baytlık dev-hmac-secret verin"
-                    + " ya da dev-login ayarını kapatın.");
+            throw new IllegalStateException(DEV_HMAC_SECRET + " cannot be blank when " + DEV_LOGIN
+                    + "=true. Provide a dev-hmac-secret of at least 32 bytes for dev login"
+                    + " or disable dev-login.");
         }
     }
 }

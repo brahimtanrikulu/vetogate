@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * {@link ApprovalRepository} durum geçişleri ve optimistic locking doğrulamaları (Testcontainers Postgres).
+ * {@link ApprovalRepository} state transitions and optimistic locking verifications (Testcontainers Postgres).
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -37,22 +37,22 @@ class ApprovalRepositoryTest {
         repository.insert(forReject);
 
         Instant decidedAt = now.plusSeconds(10);
-        assertThat(repository.decide(forApprove.id(), 0, ApprovalStatus.APPROVED, "mehmet", "uygun", decidedAt))
+        assertThat(repository.decide(forApprove.id(), 0, ApprovalStatus.APPROVED, "mehmet", "approved", decidedAt))
                 .isEqualTo(1);
-        assertThat(repository.decide(forReject.id(), 0, ApprovalStatus.REJECTED, "zeynep", "yüksek tutar", decidedAt))
+        assertThat(repository.decide(forReject.id(), 0, ApprovalStatus.REJECTED, "zeynep", "amount too high", decidedAt))
                 .isEqualTo(1);
 
         Approval approved = repository.findById(forApprove.id()).orElseThrow();
         assertThat(approved.status()).isEqualTo(ApprovalStatus.APPROVED);
         assertThat(approved.decidedBy()).isEqualTo("mehmet");
-        assertThat(approved.decisionReason()).isEqualTo("uygun");
+        assertThat(approved.decisionReason()).isEqualTo("approved");
         assertThat(approved.decidedAt()).isEqualTo(decidedAt);
         assertThat(approved.version()).isEqualTo(1);
 
         Approval rejected = repository.findById(forReject.id()).orElseThrow();
         assertThat(rejected.status()).isEqualTo(ApprovalStatus.REJECTED);
         assertThat(rejected.decidedBy()).isEqualTo("zeynep");
-        assertThat(rejected.decisionReason()).isEqualTo("yüksek tutar");
+        assertThat(rejected.decisionReason()).isEqualTo("amount too high");
         assertThat(rejected.decidedAt()).isEqualTo(decidedAt);
         assertThat(rejected.version()).isEqualTo(1);
     }
@@ -61,25 +61,25 @@ class ApprovalRepositoryTest {
     void invalidTransitionsReturnZeroRows() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
-        // APPROVED -> REJECTED reddedilir.
+        // APPROVED -> REJECTED is rejected.
         Approval approved = newPending(now, now.plusSeconds(600));
         repository.insert(approved);
         assertThat(repository.decide(approved.id(), 0, ApprovalStatus.APPROVED, "mehmet", null, now.plusSeconds(5)))
                 .isEqualTo(1);
-        assertThat(repository.decide(approved.id(), 1, ApprovalStatus.REJECTED, "mehmet", "vazgeçtim", now.plusSeconds(6)))
+        assertThat(repository.decide(approved.id(), 1, ApprovalStatus.REJECTED, "mehmet", "changed mind", now.plusSeconds(6)))
                 .isZero();
         assertThat(repository.findById(approved.id()).orElseThrow().status()).isEqualTo(ApprovalStatus.APPROVED);
 
-        // REJECTED -> APPROVED reddedilir.
+        // REJECTED -> APPROVED is rejected.
         Approval rejected = newPending(now, now.plusSeconds(600));
         repository.insert(rejected);
-        assertThat(repository.decide(rejected.id(), 0, ApprovalStatus.REJECTED, "mehmet", "hayır", now.plusSeconds(5)))
+        assertThat(repository.decide(rejected.id(), 0, ApprovalStatus.REJECTED, "mehmet", "no", now.plusSeconds(5)))
                 .isEqualTo(1);
-        assertThat(repository.decide(rejected.id(), 1, ApprovalStatus.APPROVED, "mehmet", "pardon", now.plusSeconds(6)))
+        assertThat(repository.decide(rejected.id(), 1, ApprovalStatus.APPROVED, "mehmet", "sorry", now.plusSeconds(6)))
                 .isZero();
         assertThat(repository.findById(rejected.id()).orElseThrow().status()).isEqualTo(ApprovalStatus.REJECTED);
 
-        // EXPIRED -> APPROVED reddedilir.
+        // EXPIRED -> APPROVED is rejected.
         Approval expired = newPending(now.minusSeconds(120), now.minusSeconds(60));
         repository.insert(expired);
         repository.expireDue(now);
@@ -111,7 +111,7 @@ class ApprovalRepositoryTest {
         Approval pending = newPending(base, base.plusSeconds(60));
         repository.insert(pending);
 
-        // Tam sınırda ve sonrasında onay reddedilir (expires_at > now).
+        // Approval is rejected at and after the boundary (expires_at > now).
         assertThat(repository.decide(pending.id(), 0, ApprovalStatus.APPROVED, "mehmet", null, base.plusSeconds(60)))
                 .isZero();
         assertThat(repository.decide(pending.id(), 0, ApprovalStatus.APPROVED, "mehmet", null, base.plusSeconds(120)))
@@ -132,10 +132,10 @@ class ApprovalRepositoryTest {
         repository.insert(alreadyApproved);
         repository.insert(alreadyRejected);
 
-        // Onay ve red süresi dolmadan önce gerçekleşmiş gibi işlenir.
+        // Simulate approval and rejection occurring before expiration.
         assertThat(repository.decide(alreadyApproved.id(), 0, ApprovalStatus.APPROVED, "mehmet", null, base.minusSeconds(100)))
                 .isEqualTo(1);
-        assertThat(repository.decide(alreadyRejected.id(), 0, ApprovalStatus.REJECTED, "mehmet", "ret", base.minusSeconds(100)))
+        assertThat(repository.decide(alreadyRejected.id(), 0, ApprovalStatus.REJECTED, "mehmet", "rejected", base.minusSeconds(100)))
                 .isEqualTo(1);
 
         int expired = repository.expireDue(base);
@@ -152,14 +152,14 @@ class ApprovalRepositoryTest {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Approval pending = newPending(now, now.plusSeconds(600));
         repository.insert(pending);
-        assertThat(repository.decide(pending.id(), 0, ApprovalStatus.APPROVED, "mehmet", "tamam", now.plusSeconds(1)))
+        assertThat(repository.decide(pending.id(), 0, ApprovalStatus.APPROVED, "mehmet", "ok", now.plusSeconds(1)))
                 .isEqualTo(1);
 
         assertThat(repository.claimForExecution(pending.id(), now.plusSeconds(2))).isEqualTo(1);
         assertThat(repository.claimForExecution(pending.id(), now.plusSeconds(2))).isZero();
 
         McpSchema.CallToolResult expectedResult = McpSchema.CallToolResult.builder()
-                .addContent(McpSchema.TextContent.builder("İade yapıldı: ACC-REPO 5000.0").build())
+                .addContent(McpSchema.TextContent.builder("Refund processed: ACC-REPO 5000.0").build())
                 .structuredContent(Map.of("ok", true, "amount", 5000))
                 .isError(false)
                 .build();
@@ -173,7 +173,7 @@ class ApprovalRepositoryTest {
         assertThat(completed.result().isError()).isNotEqualTo(Boolean.TRUE);
         assertThat(completed.result().content()).hasSize(1);
         assertThat(((McpSchema.TextContent) completed.result().content().getFirst()).text())
-                .isEqualTo("İade yapıldı: ACC-REPO 5000.0");
+                .isEqualTo("Refund processed: ACC-REPO 5000.0");
     }
 
     private static Approval newPending(Instant createdAt, Instant expiresAt) {

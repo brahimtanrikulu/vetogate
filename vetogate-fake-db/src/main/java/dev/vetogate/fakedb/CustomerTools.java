@@ -8,26 +8,26 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 /**
- * Sahte müşteri araçları. Kayıtlar bellekte durur ve uydurmadır.
- * {@code delete_customer} demo senaryosunda gateway'in durdurması gereken araçtır.
+ * Fake customer tools. Records are kept in memory and fabricated.
+ * {@code delete_customer} is the tool the gateway must block in the demo scenario.
  */
 @Component
 public class CustomerTools {
 
     private final Map<String, String> customers = new ConcurrentHashMap<>(Map.of(
-            "C-1", "Demo Müşteri Bir, segment: bireysel",
-            "C-2", "Demo Müşteri İki, segment: kurumsal"));
+            "C-1", "Demo Customer One, segment: retail",
+            "C-2", "Demo Customer Two, segment: corporate"));
 
-    @McpTool(name = "read_customer", description = "Bir müşteri kaydını okur.")
-    public String readCustomer(@McpToolParam(description = "Müşteri kimliği, örn. C-1") String customerId) {
+    @McpTool(name = "read_customer", description = "Reads a customer record.")
+    public String readCustomer(@McpToolParam(description = "Customer ID, e.g. C-1") String customerId) {
         String customer = customers.get(customerId);
-        return customer == null ? "Müşteri bulunamadı: " + customerId : customerId + ": " + customer;
+        return customer == null ? "Customer not found: " + customerId : customerId + ": " + customer;
     }
 
-    @McpTool(name = "delete_customer", description = "Bir müşteri kaydını kalıcı olarak siler.")
-    public String deleteCustomer(@McpToolParam(description = "Müşteri kimliği") String customerId) {
+    @McpTool(name = "delete_customer", description = "Permanently deletes a customer record.")
+    public String deleteCustomer(@McpToolParam(description = "Customer ID") String customerId) {
         return customers.remove(customerId) == null
-                ? "Müşteri bulunamadı: " + customerId
-                : "Müşteri silindi: " + customerId;
+                ? "Customer not found: " + customerId
+                : "Customer deleted: " + customerId;
     }
 }

@@ -7,11 +7,11 @@ import dev.vetogate.gateway.security.CallerContext;
 import io.modelcontextprotocol.modern.McpSchema;
 
 /**
- * Saf Java politika karar motoru (Spring'e bağımlı değil).
+ * Pure Java policy decision engine (no Spring dependencies).
  * <p>
- * Kuralları tanımlandıkları sırayla değerlendirir; ilk eşleşen kural karar verir.
- * Eşleşen kural yoksa deny-by-default uygulanır. Değerlendirilemeyen koşul anında
- * fail-closed ret üretir.
+ * Evaluates rules in definition order; the first matching rule decides.
+ * If no rule matches, deny-by-default applies. An unevaluable condition immediately
+ * produces a fail-closed deny.
  */
 public class PolicyEngine {
 
@@ -25,19 +25,19 @@ public class PolicyEngine {
         return policy.policyVersion();
     }
 
-    /** Policy dosyasındaki sabit schema pin'leri ({@code katalogAdı -> sha256}). */
+    /** Static schema pins from the policy file ({@code catalogName -> sha256}). */
     public Map<String, String> pins() {
         return policy.pins();
     }
 
     /**
-     * Bir {@code tools/call} isteğini değerlendirir.
+     * Evaluates a {@code tools/call} request.
      *
-     * @param caller      çağıran ajan ve kullanıcı bağlamı
-     * @param toolName    katalog araç adı ({@code upstream.tool})
-     * @param arguments   çağrı argümanları ({@code null} olabilir)
-     * @param annotations aracın upstream annotation'ları ({@code null} olabilir)
-     * @param pinFloor    schema pin taban riski ({@code null} ise {@link Risk#LOW})
+     * @param caller      calling agent and user context
+     * @param toolName    catalog tool name ({@code upstream.tool})
+     * @param arguments   call arguments (may be {@code null})
+     * @param annotations upstream tool annotations (may be {@code null})
+     * @param pinFloor    schema pin risk floor ({@link Risk#LOW} if {@code null})
      */
     public Decision evaluate(
             CallerContext caller,
@@ -58,7 +58,7 @@ public class PolicyEngine {
                 Condition.EvalResult result = condition.evaluate(arguments);
                 if (result == Condition.EvalResult.UNEVALUABLE) {
                     return new Decision(Effect.DENY, Risk.HIGH, rule.id(),
-                            "Koşul değerlendirilemedi: " + condition.arg(), policy.policyVersion());
+                            "Condition could not be evaluated: " + condition.arg(), policy.policyVersion());
                 }
                 if (result == Condition.EvalResult.FALSE) {
                     allConditionsMatch = false;
@@ -69,23 +69,24 @@ public class PolicyEngine {
                 continue;
             }
             if (rule.effect() == Effect.DENY) {
-                String reason = rule.description() != null ? rule.description() : "Kural reddetti: " + rule.id();
+                String reason = rule.description() != null ? rule.description() : "Denied by rule: " + rule.id();
                 return new Decision(Effect.DENY, Risk.HIGH, rule.id(), reason, policy.policyVersion());
             }
             Risk risk = Risk.max(resolveAllowRisk(rule, annotations), effectivePinFloor);
-            String reason = rule.description() != null ? rule.description() : "Kural izin verdi: " + rule.id();
+            String reason = rule.description() != null ? rule.description() : "Allowed by rule: " + rule.id();
             return new Decision(Effect.ALLOW, risk, rule.id(), reason, policy.policyVersion());
         }
 
         return new Decision(Effect.DENY, Risk.HIGH, null,
-                "Eşleşen kural yok (deny-by-default)", policy.policyVersion());
+                "No matching rule (deny-by-default)", policy.policyVersion());
     }
 
     /**
-     * Bir aracın {@code tools/list} yanıtında bu çağırana görünüp görünmeyeceğini belirler.
+     * Determines whether a tool should be visible to this caller in a {@code tools/list} response.
      * <p>
-     * Kurallar sırayla taranır: koşulsuz kural izin/ret sonucunu hemen belirler; koşullu
-     * {@code allow} görünür kılar; koşullu {@code deny} atlanır. Hiç eşleşme yoksa görünmez.
+     * Rules are scanned in order: an unconditional rule decides immediately; a conditional
+     * {@code allow} makes the tool visible; a conditional {@code deny} is skipped. If nothing
+     * matches, the tool is hidden.
      */
     public boolean isVisible(CallerContext caller, String toolName) {
         Objects.requireNonNull(caller, "caller");
@@ -100,17 +101,17 @@ public class PolicyEngine {
             if (rule.effect() == Effect.ALLOW) {
                 return true;
             }
-            // Koşullu deny: bazı argümanlar hâlâ izinli olabilir; sonraki kurallara devam et.
+            // Conditional deny: some argument combinations may still be allowed; keep scanning.
         }
         return false;
     }
 
     private static Risk resolveAllowRisk(Rule rule, McpSchema.ToolAnnotations annotations) {
-        // YAML'de risk yazıyorsa her zaman üstündür; annotation onu değiştiremez.
+        // Explicit risk in YAML always takes precedence; annotations cannot override it.
         if (rule.risk() != null) {
             return rule.risk();
         }
-        // readOnlyHint riski asla düşürmez (upstream'e güvenilmez); yalnız destructiveHint yükseltir.
+        // readOnlyHint never lowers risk (upstreams are untrusted); only destructiveHint raises it.
         if (annotations != null && Boolean.TRUE.equals(annotations.destructiveHint())) {
             return Risk.HIGH;
         }

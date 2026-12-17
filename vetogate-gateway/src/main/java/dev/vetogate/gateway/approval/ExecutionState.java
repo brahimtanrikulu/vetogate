@@ -1,6 +1,6 @@
 package dev.vetogate.gateway.approval;
 
-/** Onaylanmış bir çağrının upstream yürütme durumu (idempotent tek yürütme için). */
+/** Upstream execution state of an approved call (for idempotent single execution). */
 public enum ExecutionState {
     NOT_STARTED,
     RUNNING,

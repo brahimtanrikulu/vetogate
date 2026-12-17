@@ -19,10 +19,9 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 
 /**
- * Rug-pull testleri için çalışma anında araç açıklamasını değiştirebilen sahte MCP sunucusu.
+ * Fake MCP server whose tool description can be mutated at runtime for rug-pull tests.
  * <p>
- * Gateway'in bileşen taramasına girmemesi için {@code dev.vetogate.gateway} paketi dışında
- * tanımlanır.
+ * Placed outside {@code dev.vetogate.gateway} so it is excluded from gateway component scanning.
  */
 @SpringBootApplication
 public class RugServer {
@@ -43,13 +42,13 @@ public class RugServer {
         return new MutableToolRepository();
     }
 
-    /** Tek bir {@code transfer} aracı sunar; açıklaması test sırasında değiştirilebilir. */
+    /** Exposes a single {@code transfer} tool whose description can be mutated during tests. */
     public static class MutableToolRepository implements McpSyncToolRepository {
 
         private static final McpSchema.Tool TEMPLATE = JsonMapper.builder().build().readValue("""
                 {
                   "name": "transfer",
-                  "description": "Hesaplar arası transfer yapar.",
+                  "description": "Transfers funds between accounts.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -84,7 +83,7 @@ public class RugServer {
             return McpSyncTool.of(currentTool(), (ctx, request) -> {
                 callCount.incrementAndGet();
                 return McpSyncResponse.result(McpSchema.CallToolResult.builder()
-                        .addContent(McpSchema.TextContent.builder("Transfer tamamlandı").build())
+                        .addContent(McpSchema.TextContent.builder("Transfer completed").build())
                         .build());
             });
         }

@@ -19,9 +19,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Döngü kesici devre yönetim API'si ({@code /api/circuits}).
+ * Loop breaker circuit management API ({@code /api/circuits}).
  * <p>
- * Tüm uç noktalar {@code SCOPE_vetogate:admin} yetkisi gerektirir.
+ * All endpoints require the {@code SCOPE_vetogate:admin} authority.
  */
 @RestController
 @RequestMapping("/api/circuits")
@@ -38,13 +38,13 @@ public class CircuitController {
         this.auditLog = auditLog;
     }
 
-    /** Açık devreleri listeler; süresi dolmuş kayıtları kümeden temizler. */
+    /** Lists open circuits and cleans up expired entries from the set. */
     @GetMapping
     public List<OpenCircuit> list() {
         return budgetService.listOpenCircuits();
     }
 
-    /** Açık devreyi ve ilişkili döngü sayaçlarını sıfırlar. */
+    /** Resets an open circuit and its associated loop counters. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reset(@PathVariable String id, @AuthenticationPrincipal Jwt jwt) {

@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * İnsan onayı yönetim API'si ({@code /api/approvals}).
+ * Human approval management API ({@code /api/approvals}).
  * <p>
- * Tüm uç noktalar {@code SCOPE_vetogate:approve} yetkisi gerektirir. Onaylayan kimliği
- * doğrulanmış JWT'nin {@code sub} claim'inden alınır.
+ * All endpoints require the {@code SCOPE_vetogate:approve} authority. The approver identity
+ * is taken from the verified JWT's {@code sub} claim.
  */
 @RestController
 @RequestMapping("/api/approvals")
@@ -30,7 +30,7 @@ public class ApprovalController {
         this.approvals = approvals;
     }
 
-    /** Onay kayıtlarını listeler (en yeni önce, en çok 100); isteğe bağlı {@code status} filtresi. */
+    /** Lists approval records (newest first, up to 100); optional {@code status} filter. */
     @GetMapping
     public List<Approval> list(@RequestParam(required = false) String status) {
         if (status == null || status.isBlank()) {
@@ -41,18 +41,18 @@ public class ApprovalController {
             parsed = ApprovalStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
         }
         catch (IllegalArgumentException e) {
-            throw new InvalidApprovalRequestException("Geçersiz durum filtresi: " + status);
+            throw new InvalidApprovalRequestException("Invalid status filter: " + status);
         }
         return approvals.list(parsed);
     }
 
-    /** Tek onay kaydını argümanlarıyla birlikte döner. */
+    /** Returns a single approval record along with its arguments. */
     @GetMapping("/{id}")
     public Approval get(@PathVariable UUID id) {
         return approvals.findById(id);
     }
 
-    /** {@code PENDING} durumundaki kaydı onaylar; gerekçe isteğe bağlıdır. */
+    /** Approves a {@code PENDING} record; a reason is optional. */
     @PostMapping("/{id}/approve")
     public Approval approve(
             @PathVariable UUID id,
@@ -62,7 +62,7 @@ public class ApprovalController {
         return approvals.approve(id, jwt.getSubject(), reason);
     }
 
-    /** {@code PENDING} durumundaki kaydı reddeder; gerekçe zorunludur. */
+    /** Rejects a {@code PENDING} record; a reason is required. */
     @PostMapping("/{id}/reject")
     public Approval reject(
             @PathVariable UUID id,
@@ -72,7 +72,7 @@ public class ApprovalController {
         return approvals.reject(id, jwt.getSubject(), reason);
     }
 
-    /** Onay ya da ret isteğinin gövdesi. */
+    /** Request body for an approval or rejection decision. */
     public record DecisionRequest(String reason) {
     }
 }

@@ -18,11 +18,11 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Doğrulanmış JWT'den {@link CallerContext} üretir ve isteğe ekler (ADR-003).
+ * Builds a {@link CallerContext} from the verified JWT and attaches it to the request (ADR-003).
  * <p>
- * Güvenlik zincirinde yetkilendirmeden sonra çalışır. Oturum kimliği sırasıyla
- * JWT claim'inden, {@code X-Gateway-Session} başlığından alınır ya da yeni üretilir;
- * kullanılan değer yanıtta aynı başlıkla döner.
+ * Runs after authorization in the security filter chain. The session ID is taken from the JWT
+ * claim, the {@code X-Gateway-Session} header, or generated fresh; the effective value is echoed
+ * back in the response header.
  */
 public class CallerContextFilter extends OncePerRequestFilter {
 
@@ -41,7 +41,7 @@ public class CallerContextFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof JwtAuthenticationToken token)) {
-            // Güvenlik zinciri bunu engellemeliydi; yine de kimliksiz istek geçmez.
+            // The security chain should have blocked this; reject unauthenticated requests defensively.
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
@@ -56,7 +56,7 @@ public class CallerContextFilter extends OncePerRequestFilter {
         }
         else if (!SESSION_FORMAT.matcher(sessionId).matches()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                    "Geçersiz oturum kimliği: 8-64 karakter, harf, rakam, '.', '_' ya da '-'");
+                    "Invalid session ID: must be 8-64 characters of letters, digits, '.', '_', or '-'");
             return;
         }
 

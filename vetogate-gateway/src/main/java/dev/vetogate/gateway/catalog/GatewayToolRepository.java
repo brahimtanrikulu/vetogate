@@ -40,17 +40,17 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Component;
 
 /**
- * Gateway'in araç kataloğu ve tek çağrı noktası.
+ * Gateway tool catalog and single invocation entry point.
  * <p>
- * Spring AI'nin varsayılan bellek içi deposunun yerine geçer (o
- * {@code @ConditionalOnMissingBean}). Her {@code tools/list} ve {@code tools/call}
- * çağıranın bağlamıyla ({@link McpRequestContext}) buraya gelir. Kimliği olmayan istek
- * reddedilir; görünürlük ve çağrı kararları {@link PolicyEngine} ile uygulanır.
+ * Replaces Spring AI's default in-memory repository (which is
+ * {@code @ConditionalOnMissingBean}). Every {@code tools/list} and {@code tools/call}
+ * arrives here with the caller's context ({@link McpRequestContext}). Unauthenticated
+ * requests are rejected; visibility and invocation decisions are enforced via {@link PolicyEngine}.
  * <p>
- * Yüksek riskli ({@link Risk#HIGH}) çağrılar insan onayı akışına ({@link ApprovalService})
- * yönlendirilir. Sanal {@value #CHECK_APPROVAL_TOOL} aracı her doğrulanmış ajanın
- * kataloğunda politika, bütçe ve döngü kontrolünden muaf olarak yer alır (ajan bekleyen
- * onayı defalarca sorgular; ADR-002).
+ * High-risk ({@link Risk#HIGH}) calls are routed into the human approval workflow
+ * ({@link ApprovalService}). The virtual {@value #CHECK_APPROVAL_TOOL} tool is present in
+ * every authenticated agent's catalog, exempt from policy, budget, and loop checks (agents
+ * poll pending approvals repeatedly; ADR-002).
  */
 @Component
 public class GatewayToolRepository implements McpSyncToolRepository {
@@ -62,7 +62,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
     private static final McpSchema.Tool CHECK_APPROVAL_DEFINITION = JsonMapper.builder().build().readValue("""
             {
               "name": "gateway.check_approval",
-              "description": "İnsan onayı bekleyen bir araç çağrısının durumunu sorgular. Onay verilmişse çağrıyı bir kez yürütür ve sonucunu döner.",
+              "description": "Checks the status of a tool call awaiting human approval. If approved, executes the call once and returns its result.",
               "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -139,21 +139,21 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 .orElse(null);
     }
 
-    /** Politika, bütçe/döngü ve risk kararını uygular; HIGH riskli çağrıları insan onayı akışına sokar. */
+    /** Applies policy, budget/loop, and risk decisions; routes HIGH-risk calls to the human approval workflow. */
     private McpSchema.CallToolOutcome handle(CallerContext caller, UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request) {
         String toolName = entry.definition().name();
         String argsHash = CanonicalHash.sha256Json(request.arguments() == null ? Map.of() : request.arguments());
         Decision decision = policy.evaluate(caller, toolName, request.arguments(),
                 entry.definition().annotations(), entry.pinFloor());
-        String ruleLabel = decision.ruleId() == null ? "yok" : decision.ruleId();
+        String ruleLabel = decision.ruleId() == null ? "none" : decision.ruleId();
 
         log.info("tools/call {} agent={} on_behalf_of={} session={} correlation={} decision={} risk={} rule={} policy={}",
                 toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(), caller.correlationId(),
                 decision.effect(), decision.risk(), ruleLabel, decision.policyVersion());
 
         if (decision.effect() == Effect.DENY) {
-            log.info("Çağrı politika tarafından reddedildi: tool={} rule={} sebep={} correlation={}",
+            log.info("Call denied by policy: tool={} rule={} reason={} correlation={}",
                     toolName, ruleLabel, decision.reason(), caller.correlationId());
             appendQuietly(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_DENIED, caller)
                     .tool(toolName)
@@ -164,8 +164,8 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                     .policyVersion(decision.policyVersion())
                     .detail("reason", decision.reason())
                     .build());
-            return errorResult("Politika reddetti (kural: " + ruleLabel
-                    + ", sürüm: " + decision.policyVersion() + "). Korelasyon: " + caller.correlationId());
+            return errorResult("Denied by policy (rule: " + ruleLabel
+                    + ", version: " + decision.policyVersion() + "). Correlation: " + caller.correlationId());
         }
 
         BudgetDecision budgetDecision = budgetService.checkAndConsume(
@@ -193,7 +193,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             return handleHighRisk(caller, entry, request, decision);
         }
         if (decision.risk() == Risk.MEDIUM) {
-            log.warn("Orta riskli çağrı iletiliyor: tool={} agent={} rule={} correlation={}",
+            log.warn("Forwarding medium-risk call: tool={} agent={} rule={} correlation={}",
                     toolName, caller.agentId(), ruleLabel, caller.correlationId());
         }
         boolean recorded = appendBefore(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_FORWARDED, caller)
@@ -244,7 +244,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         return outcome;
     }
 
-    /** HIGH riskli çağrı için PENDING kaydı açar, kısa senkron bekleme yapar, karar gelmezse PENDING döner. */
+    /** Opens a PENDING approval record for a HIGH-risk call, waits synchronously briefly, and returns PENDING if undecided. */
     private McpSchema.CallToolResult handleHighRisk(
             CallerContext caller,
             UpstreamToolCatalog.Entry entry,
@@ -288,18 +288,18 @@ public class GatewayToolRepository implements McpSyncToolRepository {
     }
 
     /**
-     * Sanal {@code gateway.check_approval} aracını işler.
-     * Bütçe ve döngü kontrolünden muaftır; ajan bekleyen onayı defalarca sorgulayabilir.
+     * Handles the virtual {@code gateway.check_approval} tool.
+     * Exempt from budget and loop checks so agents can poll pending approvals repeatedly.
      */
     private McpSchema.CallToolResult handleCheckApproval(CallerContext caller, McpSchema.CallToolRequest request) {
         UUID approvalId = parseApprovalId(request.arguments());
         if (approvalId == null) {
-            return errorResult("Onay bulunamadı");
+            return errorResult("Approval not found");
         }
         Approval approval = approvals.findOptional(approvalId).orElse(null);
-        // Başkasının onayının varlığı sızdırılmaz.
+        // Do not leak the existence of another caller's approval.
         if (approval == null || !caller.agentId().equals(approval.agentId())) {
-            return errorResult("Onay bulunamadı");
+            return errorResult("Approval not found");
         }
 
         return switch (approval.status()) {
@@ -326,9 +326,9 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private McpSchema.CallToolResult pendingErrorResult(Approval approval) {
         String approvalUrl = approvalProperties.approvalUrl(approval.id());
-        String message = "Bu çağrı insan onayı gerektiriyor (status: PENDING, approval_id: " + approval.id()
-                + "). Onay linki: " + approvalUrl
-                + ". Durumu `gateway.check_approval` aracıyla sorgulayın.";
+        String message = "This call requires human approval (status: PENDING, approval_id: " + approval.id()
+                + "). Approval link: " + approvalUrl
+                + ". Check status with the `gateway.check_approval` tool.";
         return McpSchema.CallToolResult.builder()
                 .addContent(McpSchema.TextContent.builder(message).build())
                 .structuredContent(pendingStructuredContent(approval.id(), approvalUrl))
@@ -338,7 +338,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private McpSchema.CallToolResult pendingStatusResult(Approval approval) {
         String approvalUrl = approvalProperties.approvalUrl(approval.id());
-        String message = "Onay bekleniyor (approval_id: " + approval.id() + "). Onay linki: " + approvalUrl;
+        String message = "Approval pending (approval_id: " + approval.id() + "). Approval link: " + approvalUrl;
         return McpSchema.CallToolResult.builder()
                 .addContent(McpSchema.TextContent.builder(message).build())
                 .structuredContent(pendingStructuredContent(approval.id(), approvalUrl))
@@ -356,7 +356,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private static McpSchema.CallToolResult rejectedResult(Approval approval) {
         String reason = approval.decisionReason() == null ? "" : approval.decisionReason();
-        String message = "Onaycı reddetti (approval_id: " + approval.id() + "). Gerekçe: " + reason;
+        String message = "Rejected by approver (approval_id: " + approval.id() + "). Reason: " + reason;
         Map<String, Object> structured = new LinkedHashMap<>();
         structured.put("approval_id", approval.id().toString());
         structured.put("status", ApprovalStatus.REJECTED.name());
@@ -369,7 +369,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
     }
 
     private static McpSchema.CallToolResult expiredResult(Approval approval) {
-        String message = "Onay süresi doldu (approval_id: " + approval.id() + ")";
+        String message = "Approval expired (approval_id: " + approval.id() + ")";
         Map<String, Object> structured = new LinkedHashMap<>();
         structured.put("approval_id", approval.id().toString());
         structured.put("status", ApprovalStatus.EXPIRED.name());
@@ -386,8 +386,8 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             BudgetDecision decision) {
         return switch (decision) {
             case BudgetDecision.BudgetExceeded exceeded -> {
-                log.info("Çağrı bütçe nedeniyle reddedildi: tool={} agent={} on_behalf_of={} session={} "
-                        + "correlation={} sebep=budget_exceeded({}:{}, limit={})",
+                log.info("Call rejected due to budget limit: tool={} agent={} on_behalf_of={} session={} "
+                        + "correlation={} reason=budget_exceeded({}:{}, limit={})",
                         toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                         caller.correlationId(), exceeded.scope(), exceeded.metric(), exceeded.limit());
                 Map<String, Object> structured = new LinkedHashMap<>();
@@ -396,49 +396,48 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 structured.put("metric", exceeded.metric());
                 structured.put("limit", exceeded.limit());
                 structured.put("retry_after_seconds", exceeded.retryAfterSeconds());
-                String message = "Bütçe limiti aşıldı (kapsam: " + exceeded.scope()
-                        + ", metrik: " + exceeded.metric()
-                        + ", limit: " + exceeded.limit() + "). "
-                        + exceeded.retryAfterSeconds() + " saniye sonra tekrar deneyin.";
+                String message = "Budget limit exceeded (scope: " + exceeded.scope()
+                        + ", metric: " + exceeded.metric()
+                        + ", limit: " + exceeded.limit() + "). Retry after "
+                        + exceeded.retryAfterSeconds() + " seconds.";
                 yield structuredErrorResult(message, structured);
             }
             case BudgetDecision.LoopDetected loop -> {
-                log.info("Çağrı döngü kesici tarafından reddedildi: tool={} agent={} on_behalf_of={} session={} "
-                        + "correlation={} sebep=loop_detected(retry_after={}s)",
+                log.info("Call rejected by loop breaker: tool={} agent={} on_behalf_of={} session={} "
+                        + "correlation={} reason=loop_detected(retry_after={}s)",
                         toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                         caller.correlationId(), loop.retryAfterSeconds());
                 Map<String, Object> structured = new LinkedHashMap<>();
                 structured.put("vetogate_error", "loop_detected");
                 structured.put("tool", loop.tool());
                 structured.put("retry_after_seconds", loop.retryAfterSeconds());
-                String message = "Döngü tespit edildi; '" + loop.tool()
-                        + "' aracı için devre açıldı. " + loop.retryAfterSeconds()
-                        + " saniye sonra tekrar deneyin.";
+                String message = "Loop detected; circuit opened for tool '" + loop.tool()
+                        + "'. Retry after " + loop.retryAfterSeconds() + " seconds.";
                 yield structuredErrorResult(message, structured);
             }
             case BudgetDecision.Unavailable ignored -> {
-                log.info("Çağrı bütçe servisi erişilemediği için reddedildi: tool={} agent={} on_behalf_of={} "
-                        + "session={} correlation={} sebep=budget_unavailable",
+                log.info("Call rejected because budget service is unreachable: tool={} agent={} on_behalf_of={} "
+                        + "session={} correlation={} reason=budget_unavailable",
                         toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                         caller.correlationId());
                 Map<String, Object> structured = new LinkedHashMap<>();
                 structured.put("vetogate_error", "budget_unavailable");
                 yield structuredErrorResult(
-                        "Bütçe servisine ulaşılamıyor; güvenlik için çağrı reddedildi",
+                        "Budget service unavailable; call rejected for safety",
                         structured);
             }
             case BudgetDecision.InvalidTokenDeclaration ignored -> {
-                log.info("Çağrı geçersiz token beyanı nedeniyle reddedildi: tool={} agent={} on_behalf_of={} "
-                        + "session={} correlation={} sebep=invalid_token_declaration",
+                log.info("Call rejected due to invalid token declaration: tool={} agent={} on_behalf_of={} "
+                        + "session={} correlation={} reason=invalid_token_declaration",
                         toolName, caller.agentId(), caller.onBehalfOf(), caller.sessionId(),
                         caller.correlationId());
                 Map<String, Object> structured = new LinkedHashMap<>();
                 structured.put("vetogate_error", "invalid_token_declaration");
                 yield structuredErrorResult(
-                        "Geçersiz token beyanı ('vetogate/tokens'): negatif olmayan bir tam sayı olmalı",
+                        "Invalid token declaration ('vetogate/tokens'): must be a non-negative integer",
                         structured);
             }
-            case BudgetDecision.Allowed ignored -> throw new IllegalStateException("Beklenmeyen Allowed kararı");
+            case BudgetDecision.Allowed ignored -> throw new IllegalStateException("Unexpected Allowed decision");
         };
     }
 

@@ -5,9 +5,9 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Demo ve testler için sahte ödeme MCP sunucusu (MCP 2026-07-28).
- * Yapılandırma {@code fake-payments.yml} dosyasındadır; gateway ile aynı classpath'te
- * çalışırken onun {@code application.yml} dosyasını okumasın diye ad ayrıdır.
+ * Fake payments MCP server for demos and tests (MCP 2026-07-28).
+ * Configuration lives in {@code fake-payments.yml}; the name is kept separate so it does not
+ * pick up the gateway's {@code application.yml} when running on the same classpath.
  */
 @SpringBootApplication
 public class FakePaymentsApplication {

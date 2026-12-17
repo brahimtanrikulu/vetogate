@@ -8,10 +8,10 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 
 /**
- * Tüm entegrasyon test bağlamlarının paylaştığı tek Redis container'ı.
+ * Single Redis container shared across all integration test contexts.
  * <p>
- * Container statiktir ve JVM kapanana kadar açık kalır; {@code destroyMethod = ""} ile
- * tek bir test bağlamı kapanırken container'ın durdurulması engellenir.
+ * The container is static and stays running until JVM shutdown; {@code destroyMethod = ""}
+ * prevents a closing test context from stopping it.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class RedisTestConfig {
@@ -26,7 +26,7 @@ public class RedisTestConfig {
         REDIS.start();
     }
 
-    /** Manuel bağlam kuran testler için container erişimi. */
+    /** Container accessor for tests that spin up manual contexts. */
     public static GenericContainer<?> container() {
         return REDIS;
     }

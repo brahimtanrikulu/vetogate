@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Doğrulanmış ve derlenmiş politika belgesi.
+ * Validated and compiled policy document.
  *
- * @param version       YAML'deki insan okunur sürüm etiketi
- * @param policyVersion {@code version@<sha256-ilk-12-hex>} biçimindeki tam sürüm
- * @param rules         sırayla değerlendirilen kurallar
- * @param pins          katalog araç adı → beklenen SHA-256 (hex, küçük harf)
+ * @param version       human-readable version label from YAML
+ * @param policyVersion full version string in {@code version@<sha256-first-12-hex>} format
+ * @param rules         rules evaluated in order
+ * @param pins          catalog tool name to expected SHA-256 (lowercase hex)
  */
 public record Policy(String version, String policyVersion, List<Rule> rules, Map<String, String> pins) {
 

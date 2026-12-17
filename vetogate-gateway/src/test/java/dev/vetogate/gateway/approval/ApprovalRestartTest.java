@@ -27,8 +27,8 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Yeniden başlatma dayanıklılığı testi: bağlam A'da oluşan {@code PENDING} onay,
- * gateway yeniden başlatıldıktan sonra bağlam B'de onaylanır ve tam bir kez yürütülür.
+ * Restart durability test: a {@code PENDING} approval created in context A is approved and
+ * executed exactly once in context B after the gateway restarts.
  */
 class ApprovalRestartTest {
 
@@ -42,7 +42,7 @@ class ApprovalRestartTest {
         try {
             String paymentsUrl = TestUpstreams.url(payments);
 
-            // Bağlam A: PENDING oluştur ve bağlamı kapat.
+            // Context A: create PENDING approval and shut down the context.
             contextA = startGateway(paymentsUrl);
             int portA = portOf(contextA);
 
@@ -59,7 +59,7 @@ class ApprovalRestartTest {
             contextA.close();
             contextA = null;
 
-            // Bağlam B: aynı Postgres'e bağlan, REST ile onayla, check_approval ile yürüt.
+            // Context B: connect to the same Postgres, approve via REST, and execute via check_approval.
             contextB = startGateway(paymentsUrl);
             int portB = portOf(contextB);
 
@@ -72,9 +72,9 @@ class ApprovalRestartTest {
                     .call();
             assertThat(executed.isError()).isNotEqualTo(Boolean.TRUE);
             String firstResultText = text(executed);
-            assertThat(firstResultText).contains("İade yapıldı: ACC-RESTART 7500.0");
+            assertThat(firstResultText).contains("Refund processed: ACC-RESTART 7500.0");
 
-            // İkinci check_approval çağrısı aynı saklı sonucu döner; bakiye tekrar artmaz.
+            // Second check_approval call returns the same stored result; balance does not increase again.
             McpSchema.CallToolResult repeated = agent(portB, "test-agent").tool("gateway.check_approval")
                     .arguments(Map.of("approval_id", approvalId))
                     .call();
@@ -85,7 +85,7 @@ class ApprovalRestartTest {
                     .arguments(Map.of("accountId", "ACC-RESTART"))
                     .call();
             assertThat(balance.isError()).isNotEqualTo(Boolean.TRUE);
-            assertThat(text(balance)).contains("ACC-RESTART bakiye: 7500.0");
+            assertThat(text(balance)).contains("ACC-RESTART balance: 7500.0");
         }
         finally {
             if (contextA != null) {
@@ -134,7 +134,7 @@ class ApprovalRestartTest {
                         URI.create("http://localhost:" + port + "/api/approvals/" + approvalId + "/approve"))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"reason\":\"Yeniden başlatma sonrası onay\"}"))
+                .POST(HttpRequest.BodyPublishers.ofString("{\"reason\":\"Approved after restart\"}"))
                 .build();
         try (HttpClient http = HttpClient.newHttpClient()) {
             return http.send(request, HttpResponse.BodyHandlers.ofString());

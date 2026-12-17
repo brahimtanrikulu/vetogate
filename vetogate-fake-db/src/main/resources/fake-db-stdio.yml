@@ -1,12 +1,12 @@
-# stdio modu: gateway bu sunucuyu alt süreç olarak başlatır ve stdin/stdout'tan konuşur.
-# stdout yalnız JSON-RPC mesajları içindir; banner ve konsol logu kapalı olmalı.
+# stdio mode: the gateway launches this server as a child process and communicates over stdin/stdout.
+# stdout is exclusively for JSON-RPC messages; banner and console logging must stay disabled.
 spring:
   main:
     web-application-type: none
     banner-mode: off
     log-startup-info: false
-    # Spring AI 2.1'in modern stdio sunucusu JVM'i kendisi ayakta tutmuyor.
-    # Kapanış: üst süreç (gateway) bitince FakeDbApplication çıkar.
+    # Spring AI 2.1's modern stdio server does not keep the JVM alive on its own.
+    # Shutdown: FakeDbApplication exits when the parent process (gateway) terminates.
     keep-alive: true
   ai:
     mcp:

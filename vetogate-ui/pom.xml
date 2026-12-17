@@ -13,7 +13,7 @@
     <artifactId>vetogate-ui</artifactId>
     <packaging>jar</packaging>
     <name>Vetogate :: UI</name>
-    <description>Angular onay ekranı (statik kaynak paketi)</description>
+    <description>Angular approval UI (static resource package)</description>
 
     <properties>
         <skipTests>false</skipTests>

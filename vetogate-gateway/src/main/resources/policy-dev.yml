@@ -1,8 +1,8 @@
-# Yerel geliştirme politikası. Üretimde kendi politikanızı VETOGATE_POLICY_LOCATION ile verin.
+# Local development policy. In production, supply your own policy via VETOGATE_POLICY_LOCATION.
 version: "2026-12-17.1"
 rules:
   - id: read-only
-    description: "Okuma araçları"
+    description: "Read-only tools"
     tools:
       - "payments.get_balance"
       - "db.read_*"
@@ -10,7 +10,7 @@ rules:
     risk: LOW
 
   - id: high-value-refund
-    description: "1000 üzeri iade insan onayı gerektirir"
+    description: "Refunds over 1000 require human approval"
     tools:
       - "payments.refund_payment"
     when:
@@ -21,14 +21,14 @@ rules:
     risk: HIGH
 
   - id: standard-refund
-    description: "Küçük tutarlı iade"
+    description: "Low-value refund"
     tools:
       - "payments.refund_payment"
     effect: allow
     risk: MEDIUM
 
   - id: no-delete
-    description: "Silme araçları yasak"
+    description: "Delete tools are prohibited"
     tools:
       - "db.delete_*"
     effect: deny

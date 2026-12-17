@@ -35,8 +35,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * Faz 4 yük testi: ajan limiti 20 iken 50 eşzamanlı çağrıdan tam 20'si upstream'e ulaşır,
- * 30'u atomik olarak {@code budget_exceeded} ({@code scope=agent, metric=calls}) alır.
+ * Phase 4 load test: with an agent limit of 20, out of 50 concurrent calls exactly 20 reach
+ * the upstream and 30 atomically receive {@code budget_exceeded} ({@code scope=agent, metric=calls}).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -101,7 +101,7 @@ class BudgetLoadTest {
                 futures.add(executor.submit(() -> {
                     ready.countDown();
                     go.await(10, TimeUnit.SECONDS);
-                    // Her çağrı farklı argüman taşır; döngü kesici devreye girmez.
+                    // Each call carries distinct arguments so the loop breaker does not trip.
                     return client.tool("rug.transfer")
                             .arguments(Map.of("amount", amount))
                             .call();

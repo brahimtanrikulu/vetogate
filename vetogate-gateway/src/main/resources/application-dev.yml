@@ -1,5 +1,5 @@
-# Yalnız yerel geliştirme. Bu değerler herkese açık; üretimde KULLANMAYIN.
-# Çalıştırma: ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
+# Local development only. These values are public; DO NOT use in production.
+# Run: ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
 
 spring:
   docker:
@@ -19,17 +19,17 @@ vetogate:
     loop:
       cooldown: 60s
   security:
-    # Demo ajan (vetogate-demo-agent) aynı anahtarla HS256 token imzalar.
+    # The demo agent (vetogate-demo-agent) signs HS256 tokens with the same secret.
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
-    # Yerel onay ekranı için geliştirici girişi. Üretimde kapalı (false) kalmalı.
+    # Dev login for the local approval UI. Must remain disabled (false) in production.
     dev-login: true
   upstreams:
     payments:
       url: http://localhost:8081/mcp
     db:
-      # Gateway sahte veritabanını alt süreç olarak başlatır ve stdio ile konuşur.
-      # Önce: ./mvnw install -DskipTests (exec jar'ı üretir)
-      # Gateway'i çalıştıran JVM (PATH'teki java farklı sürüm olabilir).
+      # The gateway starts the fake database as a child process and communicates over stdio.
+      # First run: ./mvnw install -DskipTests (produces the exec jar).
+      # Uses the JVM running the gateway (java on PATH may be a different version).
       command: ${java.home}/bin/java
       args:
         - -jar

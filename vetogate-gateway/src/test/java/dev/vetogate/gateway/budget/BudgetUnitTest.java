@@ -40,10 +40,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * Bütçe ve döngü kesici ayrıntılı davranış testleri: oturum/kullanıcı kapsamı,
- * {@code onBehalfOf == null}, token beyanı, geçersiz token beyanı, süre limiti,
- * pencere sıfırlanması, kanonik JSON eşdeğerliği, {@code gateway.check_approval}
- * muafiyeti ve politika DENY'ın bütçeyi tüketmemesi.
+ * Detailed budget and loop breaker behavior tests: session/user scopes,
+ * {@code onBehalfOf == null}, token declaration, invalid token declaration, duration limit,
+ * window rollover, canonical JSON equivalence, {@code gateway.check_approval} exemption,
+ * and verifying that policy DENY does not consume budget.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -111,7 +111,7 @@ class BudgetUnitTest {
             assertThat(exceeded.limit()).isEqualTo(2L);
             assertThat(exceeded.retryAfterSeconds()).isGreaterThan(0L);
 
-            // Farklı oturum kendi kotasına sahiptir.
+            // A different session has its own quota.
             assertThat(service.checkAndConsume(sessionB, "payments.get_balance", Map.of("i", 4), null))
                     .isInstanceOf(BudgetDecision.Allowed.class);
         }
@@ -183,7 +183,7 @@ class BudgetUnitTest {
             assertThat(exceeded.metric()).isEqualTo("tokens");
             assertThat(exceeded.limit()).isEqualTo(100L);
 
-            // Token beyanı olmayan (0) çağrı token limitini aşmaz.
+            // A call without a token declaration (0) does not exceed the token limit.
             assertThat(service.checkAndConsume(caller, "payments.get_balance", Map.of("i", 4), null))
                     .isInstanceOf(BudgetDecision.Allowed.class);
         }
@@ -200,11 +200,11 @@ class BudgetUnitTest {
             for (Object invalid : List.of(-1, "-5", "abc", "", "   ", 12.5, true, List.of(1))) {
                 assertThat(service.checkAndConsume(caller, "payments.get_balance", Map.of("x", 1),
                         Map.of(BudgetService.TOKEN_META_KEY, invalid)))
-                        .as("Geçersiz değer: %s", invalid)
+                        .as("Invalid value: %s", invalid)
                         .isInstanceOf(BudgetDecision.InvalidTokenDeclaration.class);
             }
 
-            // Geçersiz denemeler Redis sayaçlarını artırmadığı için geçerli çağrı geçer.
+            // Invalid attempts do not increment Redis counters, so a valid call succeeds.
             assertThat(service.checkAndConsume(caller, "payments.get_balance", Map.of("x", 1), null))
                     .isInstanceOf(BudgetDecision.Allowed.class);
         }
@@ -227,7 +227,7 @@ class BudgetUnitTest {
                     .isInstanceOf(BudgetDecision.Allowed.class);
             service.recordDuration(caller, 40);
 
-            // Toplam süre 100ms >= 100ms limit -> ret.
+            // Total duration 100ms >= 100ms limit -> deny.
             BudgetDecision blocked = service.checkAndConsume(caller, "payments.get_balance", Map.of("i", 3), null);
             assertThat(blocked).isInstanceOf(BudgetDecision.BudgetExceeded.class);
             BudgetDecision.BudgetExceeded exceeded = (BudgetDecision.BudgetExceeded) blocked;
@@ -247,7 +247,7 @@ class BudgetUnitTest {
 
             assertThat(service.checkAndConsume(caller, "payments.get_balance", Map.of("i", 1), null))
                     .isInstanceOf(BudgetDecision.Allowed.class);
-            // İlk iki çağrı tam pencere sınırına denk gelirse üçüncü çağrı yeni pencerede reddedilir.
+            // If the first two calls straddle a window boundary, the third call is denied in the new window.
             BudgetDecision blocked = service.checkAndConsume(caller, "payments.get_balance", Map.of("i", 2), null);
             if (blocked instanceof BudgetDecision.Allowed) {
                 blocked = service.checkAndConsume(caller, "payments.get_balance", Map.of("i", 3), null);
@@ -278,7 +278,7 @@ class BudgetUnitTest {
             orderB.put("b", "x");
             orderB.put("a", 1);
 
-            // Her istekte oturum değişse ve anahtar sırası farklı olsa da aynı döngü sayılır.
+            // Even with a different session and key order on each request, it counts as the same loop.
             assertThat(service.checkAndConsume(new CallerContext(agent, user, "s-1", "c1"),
                     "payments.get_balance", orderA, null)).isInstanceOf(BudgetDecision.Allowed.class);
             assertThat(service.checkAndConsume(new CallerContext(agent, user, "s-2", "c2"),
@@ -319,16 +319,16 @@ class BudgetUnitTest {
             String agentId = "deny-agent-" + UUID.randomUUID();
             McpSyncClient agent = agent(agentId, "user-" + UUID.randomUUID());
 
-            // Politika tarafından reddedilen 3 çağrı bütçe kotasını (limit=1) tüketmez.
+            // Three calls denied by policy do not consume the budget quota (limit=1).
             for (int i = 0; i < 3; i++) {
                 McpSchema.CallToolResult denied = agent.tool("payments.refund_payment")
                         .arguments(Map.of("accountId", "ACC-1", "amount", -10))
                         .call();
                 assertThat(denied.isError()).isTrue();
-                assertThat(text(denied)).contains("Politika reddetti");
+                assertThat(text(denied)).contains("Denied by policy");
             }
 
-            // İzinli ilk çağrı geçer; ikincisi bütçe limitine (calls=1) takılır.
+            // First allowed call succeeds; the second hits the budget limit (calls=1).
             McpSchema.CallToolResult allowed = agent.tool("payments.get_balance")
                     .arguments(Map.of("accountId", "ACC-1"))
                     .call();
@@ -346,14 +346,14 @@ class BudgetUnitTest {
             String agentId = "exempt-agent-" + UUID.randomUUID();
             McpSyncClient agent = agent(agentId, "user-" + UUID.randomUUID());
 
-            // HIGH riskli çağrı PENDING oluşturur ve 1 çağrılık ajan kotasını doldurur.
+            // HIGH-risk call creates PENDING and consumes the 1-call agent quota.
             McpSchema.CallToolResult pending = agent.tool("payments.refund_payment")
                     .arguments(Map.of("accountId", "ACC-EXEMPT", "amount", 5000))
                     .call();
             assertThat(pending.isError()).isTrue();
             String approvalId = structured(pending).get("approval_id").toString();
 
-            // Kota dolu (1/1) ve döngü eşiği 2 olmasına rağmen gateway.check_approval 5 kez geçer.
+            // Even with quota exhausted (1/1) and loop threshold 2, gateway.check_approval passes 5 times.
             for (int i = 0; i < 5; i++) {
                 McpSchema.CallToolResult check = agent.tool("gateway.check_approval")
                         .arguments(Map.of("approval_id", approvalId))
@@ -367,17 +367,17 @@ class BudgetUnitTest {
         void metaTokensAndInvalidDeclarationEnforcedOverMcpProtocol() {
             McpSyncClient client = agent("meta-agent-" + UUID.randomUUID(), "user-" + UUID.randomUUID());
 
-            // Geçersiz token beyanları: Redis'e gitmez ve invalid_token_declaration döner.
+            // Invalid token declarations do not hit Redis and return invalid_token_declaration.
             for (Object invalidTokens : List.of(-5, "abc")) {
                 McpSchema.CallToolResult invalidResult = client.tool("payments.get_balance")
                         .arguments(Map.of("accountId", "ACC-1"))
                         .meta(Map.of(BudgetService.TOKEN_META_KEY, invalidTokens))
                         .call();
-                assertThat(invalidResult.isError()).as("Geçersiz beyan: %s", invalidTokens).isTrue();
+                assertThat(invalidResult.isError()).as("Invalid declaration: %s", invalidTokens).isTrue();
                 assertThat(structured(invalidResult).get("vetogate_error")).isEqualTo("invalid_token_declaration");
             }
 
-            // Limit (100) üstü token beyanı: reddedilir ve çağrı kotasını tüketmez.
+            // Token declaration above limit (100) is rejected without consuming call quota.
             McpSchema.CallToolResult overTokenResult = client.tool("payments.get_balance")
                     .arguments(Map.of("accountId", "ACC-1"))
                     .meta(Map.of(BudgetService.TOKEN_META_KEY, 150))
@@ -388,7 +388,7 @@ class BudgetUnitTest {
             assertThat(overStructured.get("metric")).isEqualTo("tokens");
             assertThat(((Number) overStructured.get("limit")).longValue()).isEqualTo(100L);
 
-            // Geçerli token beyanı (50 <= 100): farklı argümanla döngüye takılmadan geçer.
+            // Valid token declaration (50 <= 100) passes with distinct arguments without tripping loop breaker.
             McpSchema.CallToolResult okResult = client.tool("payments.get_balance")
                     .arguments(Map.of("accountId", "ACC-2"))
                     .meta(Map.of(BudgetService.TOKEN_META_KEY, 50))

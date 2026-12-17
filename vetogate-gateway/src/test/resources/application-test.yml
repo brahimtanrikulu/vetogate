@@ -1,4 +1,4 @@
-# Test profili: sabit test anahtarları. Upstream adresleri testte dinamik verilir.
+# Test profile: fixed test secrets. Upstream URLs are supplied dynamically in tests.
 spring:
   datasource:
     hikari:
@@ -12,7 +12,7 @@ spring:
 
 vetogate:
   catalog:
-    # Pin testlerinin her çağrıda güncel araç tanımını okuyabilmesi için önbellek kapalı.
+    # Disable caching so pin tests observe updated tool definitions on every call.
     ttl: 0s
   policy:
     location: classpath:policy-test.yml

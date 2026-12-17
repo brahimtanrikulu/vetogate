@@ -8,7 +8,7 @@ spring:
     virtual:
       enabled: true
   datasource:
-    # Boşsa uygulama başlamaz (dev profilinde Docker Compose, testlerde Testcontainers sağlar).
+    # Startup fails if blank (Docker Compose provides it in dev profile; Testcontainers in tests).
     url: ${VETOGATE_DB_URL:}
     username: ${VETOGATE_DB_USER:}
     password: ${VETOGATE_DB_PASSWORD:}
@@ -27,13 +27,13 @@ spring:
         name: vetogate
         version: 0.1.0
         protocol: MODERN
-        # Upstream araçları yalnız GatewayToolRepository üzerinden yayınlanır.
+        # Upstream tools are published exclusively through GatewayToolRepository.
         tool-callback-converter: false
         modern:
-          # Zorunlu, en az 32 bayt. Boşsa gateway başlamaz (RequiredSettings).
+          # Required, at least 32 bytes. Startup fails if blank (RequiredSettings).
           request-state-secret: ${VETOGATE_REQUEST_STATE_SECRET:}
-  # Ajan token'larının doğrulanması (üretim). Biri verilmeli, yoksa gateway başlamaz:
-  # security.oauth2.resourceserver.jwt.issuer-uri | jwk-set-uri, ayrıca audiences.
+  # Agent token verification (production). One must be configured or startup fails:
+  # security.oauth2.resourceserver.jwt.issuer-uri | jwk-set-uri, plus audiences.
 
 logging:
   pattern:
@@ -43,7 +43,7 @@ vetogate:
   catalog:
     ttl: 30s
   policy:
-    # Zorunlu (classpath:... ya da file:...). Boşsa gateway başlamaz.
+    # Required (classpath:... or file:...). Startup fails if blank.
     location: ${VETOGATE_POLICY_LOCATION:}
     on-pin-change: block
   approval:
@@ -82,6 +82,6 @@ vetogate:
       interval: 1h
       file:
       secret:
-  # Upstream'ler: her biri ya 'url' (HTTP) ya da 'command' + 'args' (stdio).
-  # Örnek için application-dev.yml dosyasına bakın.
+  # Upstreams: each uses either 'url' (HTTP) or 'command' + 'args' (stdio).
+  # See application-dev.yml for an example.
   upstreams: {}

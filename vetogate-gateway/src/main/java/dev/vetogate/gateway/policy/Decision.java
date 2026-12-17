@@ -3,13 +3,13 @@ package dev.vetogate.gateway.policy;
 import java.util.Objects;
 
 /**
- * Politika motorunun tek bir {@code tools/call} isteği için verdiği karar.
+ * Policy engine decision for a single {@code tools/call} request.
  *
- * @param effect        izin ya da ret
- * @param risk          hesaplanan risk düzeyi
- * @param ruleId        kararı veren kural kimliği; deny-by-default durumunda {@code null}
- * @param reason        iç gerekçe (log ve denetim için; ajana doğrudan dönülmez)
- * @param policyVersion kararın verildiği politika sürümü ({@code version@hash12})
+ * @param effect        allow or deny
+ * @param risk          computed risk level
+ * @param ruleId        ID of the matching rule, or {@code null} on deny-by-default
+ * @param reason        internal reason (for logs and audit; not returned directly to agents)
+ * @param policyVersion policy version under which the decision was made ({@code version@hash12})
  */
 public record Decision(Effect effect, Risk risk, String ruleId, String reason, String policyVersion) {
 

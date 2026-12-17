@@ -12,8 +12,8 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 
 /**
- * {@link PolicyEngine} çekirdeğini Spring bean olarak sunar.
- * Politika konumu eksik ya da dosya geçersizse uygulama başlamaz (fail-closed).
+ * Exposes the {@link PolicyEngine} core as a Spring bean.
+ * If the policy location is missing or the file is invalid, startup fails (fail-closed).
  */
 @Configuration(proxyBeanMethods = false)
 public class PolicyConfig {
@@ -24,22 +24,22 @@ public class PolicyConfig {
     PolicyEngine policyEngine(PolicyProperties properties, ResourceLoader resourceLoader) {
         String location = properties.location();
         if (location == null || location.isBlank()) {
-            throw new IllegalStateException("vetogate.policy.location zorunlu. VETOGATE_POLICY_LOCATION ortam"
-                    + " değişkeniyle verin ya da yerelde 'dev' profiliyle çalıştırın.");
+            throw new IllegalStateException("vetogate.policy.location is required. Set the VETOGATE_POLICY_LOCATION"
+                    + " environment variable or run locally with the 'dev' profile.");
         }
         Resource resource = resourceLoader.getResource(location);
         if (!resource.exists()) {
-            throw new IllegalStateException("Policy dosyası bulunamadı: " + location);
+            throw new IllegalStateException("Policy file not found: " + location);
         }
         byte[] content;
         try (InputStream in = resource.getInputStream()) {
             content = in.readAllBytes();
         }
         catch (IOException e) {
-            throw new IllegalStateException("Policy dosyası okunamadı: " + location, e);
+            throw new IllegalStateException("Failed to read policy file: " + location, e);
         }
         Policy policy = PolicyLoader.load(content);
-        log.info("Politika yüklendi: sürüm={} kural={} sabit_pin={} konum={}",
+        log.info("Policy loaded: version={} rules={} static_pins={} location={}",
                 policy.policyVersion(), policy.rules().size(), policy.pins().size(), location);
         return new PolicyEngine(policy);
     }

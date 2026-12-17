@@ -34,7 +34,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * Faz 4 döngü kesici ve {@code /api/circuits} yönetim API'si uçtan uca testleri.
+ * Phase 4 end-to-end tests for the loop breaker and {@code /api/circuits} management API.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -74,15 +74,15 @@ class LoopBreakerTest {
         String userId = "loop-user-" + UUID.randomUUID();
         McpSyncClient agent = agent("test-agent", userId);
 
-        // İlk 4 aynı çağrı geçer.
+        // First 4 identical calls pass.
         for (int i = 1; i <= 4; i++) {
             McpSchema.CallToolResult result = agent.tool("payments.get_balance")
                     .arguments(Map.of("accountId", "ACC-1"))
                     .call();
-            assertThat(result.isError()).as("Çağrı #%d geçmeli", i).isNotEqualTo(Boolean.TRUE);
+            assertThat(result.isError()).as("Call #%d should pass", i).isNotEqualTo(Boolean.TRUE);
         }
 
-        // 5'inci çağrıda devre açılır ve reddedilir.
+        // The 5th call opens the circuit and is rejected.
         McpSchema.CallToolResult fifth = agent.tool("payments.get_balance")
                 .arguments(Map.of("accountId", "ACC-1"))
                 .call();
@@ -92,24 +92,24 @@ class LoopBreakerTest {
         assertThat(fifthStructured.get("tool")).isEqualTo("payments.get_balance");
         assertThat(((Number) fifthStructured.get("retry_after_seconds")).longValue()).isGreaterThan(0L);
 
-        // 6'ncı çağrı farklı argümanla bile devre açık olduğu için reddedilir.
+        // The 6th call is rejected even with different arguments because the circuit is open.
         McpSchema.CallToolResult sixthDifferentArgs = agent.tool("payments.get_balance")
                 .arguments(Map.of("accountId", "ACC-2"))
                 .call();
         assertThat(sixthDifferentArgs.isError()).isTrue();
         assertThat(structured(sixthDifferentArgs).get("vetogate_error")).isEqualTo("loop_detected");
 
-        // Farklı bir araç etkilenmez ve geçer.
+        // A different tool is unaffected and succeeds.
         McpSchema.CallToolResult otherTool = agent.tool("payments.refund_payment")
                 .arguments(Map.of("accountId", "ACC-2", "amount", 10))
                 .call();
         assertThat(otherTool.isError()).isNotEqualTo(Boolean.TRUE);
 
-        // Yalnız approve yetkisi olan token /api/circuits için 403 alır.
+        // An approve-only token receives 403 on /api/circuits.
         HttpResponse<String> approveOnlyList = get("/api/circuits", TestTokens.approver("mehmet"));
         assertThat(approveOnlyList.statusCode()).isEqualTo(403);
 
-        // Admin token açık devreyi listeler.
+        // An admin token lists the open circuit.
         String adminToken = TestTokens.admin("admin-user");
         HttpResponse<String> adminList = get("/api/circuits", adminToken);
         assertThat(adminList.statusCode()).isEqualTo(200);
@@ -130,7 +130,7 @@ class LoopBreakerTest {
         assertThat(found.hasNonNull("openedAt")).isTrue();
         assertThat(found.get("retryAfterSeconds").asLong()).isGreaterThan(0L);
 
-        // Geçersiz devre kimliği 400, olmayan kimlik 404 döner.
+        // Invalid circuit ID returns 400; missing ID returns 404.
         HttpResponse<String> badId = delete("/api/circuits/not-valid-hex", adminToken);
         assertThat(badId.statusCode()).isEqualTo(400);
         assertThat(badId.headers().firstValue("Content-Type"))
@@ -141,17 +141,17 @@ class LoopBreakerTest {
         assertThat(missingId.headers().firstValue("Content-Type"))
                 .hasValueSatisfying(ct -> assertThat(ct).contains("application/problem+json"));
 
-        // Approve-only token ile sıfırlama 403.
+        // Reset with approve-only token returns 403.
         assertThat(delete("/api/circuits/" + circuitId, TestTokens.approver("mehmet")).statusCode()).isEqualTo(403);
 
-        // Admin token ile sıfırlama 204.
+        // Reset with admin token returns 204.
         HttpResponse<String> reset = delete("/api/circuits/" + circuitId, adminToken);
         assertThat(reset.statusCode()).isEqualTo(204);
 
-        // Aynı id tekrar silinmek istenirse 404.
+        // Deleting the same ID again returns 404.
         assertThat(delete("/api/circuits/" + circuitId, adminToken).statusCode()).isEqualTo(404);
 
-        // Sıfırlama sonrası aynı çağrı yeniden geçer.
+        // After reset, the same call succeeds again.
         McpSchema.CallToolResult afterReset = agent.tool("payments.get_balance")
                 .arguments(Map.of("accountId", "ACC-1"))
                 .call();

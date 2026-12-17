@@ -3,14 +3,14 @@ package dev.vetogate.gateway.budget;
 import java.time.Instant;
 
 /**
- * Yönetim API'sinde ({@code GET /api/circuits}) dönülen açık devre özeti.
+ * Open circuit summary returned by the management API ({@code GET /api/circuits}).
  *
- * @param id                devre kimliği (32 karakter küçük harf hex)
- * @param agentId           devreyi tetikleyen ajan
- * @param onBehalfOf        adına işlem yapılan kullanıcı (yoksa {@code null})
- * @param tool              katalog araç adı
- * @param openedAt          devrenin açıldığı zaman
- * @param retryAfterSeconds soğuma süresinin bitmesine kalan saniye
+ * @param id                circuit ID (32 lowercase hex characters)
+ * @param agentId           agent that tripped the circuit
+ * @param onBehalfOf        on-behalf-of user (or {@code null} if absent)
+ * @param tool              catalog tool name
+ * @param openedAt          timestamp when the circuit opened
+ * @param retryAfterSeconds seconds remaining until the cooldown expires
  */
 public record OpenCircuit(
         String id,

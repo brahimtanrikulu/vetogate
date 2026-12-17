@@ -2,10 +2,10 @@ package dev.vetogate.gateway.approval;
 
 import java.util.UUID;
 
-/** İstenen onay kaydı veritabanında bulunamadığında fırlatılır (HTTP 404). */
+/** Thrown when the requested approval record is not found in the database (HTTP 404). */
 public class ApprovalNotFoundException extends RuntimeException {
 
     public ApprovalNotFoundException(UUID id) {
-        super("Onay kaydı bulunamadı: " + id);
+        super("Approval not found: " + id);
     }
 }

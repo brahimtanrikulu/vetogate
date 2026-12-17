@@ -1,9 +1,9 @@
 package dev.vetogate.gateway.budget;
 
-/** Redis'e erişilemediğinde bütçe kontrolünün davranışı ({@code vetogate.budget.on-redis-failure}). */
+/** Budget check behavior when Redis is unreachable ({@code vetogate.budget.on-redis-failure}). */
 public enum RedisFailureMode {
-    /** Varsayılan (fail-closed): çağrı reddedilir. */
+    /** Default (fail-closed): calls are denied. */
     DENY,
-    /** Fail-open: uyarı loglanarak çağrıya izin verilir. */
+    /** Fail-open: calls are allowed with a warning logged. */
     ALLOW
 }

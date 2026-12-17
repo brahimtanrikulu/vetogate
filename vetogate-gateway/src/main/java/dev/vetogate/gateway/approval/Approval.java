@@ -10,10 +10,10 @@ import java.util.UUID;
 import io.modelcontextprotocol.modern.McpSchema;
 
 /**
- * Postgres {@code approvals} tablosundaki tek bir insan onayı kaydı.
+ * A single human approval record in the Postgres {@code approvals} table.
  * <p>
- * Onaylanan çağrı upstream'e iletilirken yalnız bu kayıttaki {@code upstream},
- * {@code upstreamTool} ve {@code arguments} değerleri kullanılır.
+ * When an approved call is forwarded to the upstream, only the {@code upstream},
+ * {@code upstreamTool}, and {@code arguments} stored in this record are used.
  */
 public record Approval(
         UUID id,

@@ -12,7 +12,7 @@
 
     <artifactId>vetogate-demo-agent</artifactId>
     <name>Vetogate :: Demo Agent</name>
-    <description>Gateway'e bağlanan örnek ajan: katalogu listeler, iki upstream'den araç çağırır</description>
+    <description>Sample agent connecting to the gateway: lists the catalog and calls tools from two upstreams</description>
 
     <dependencies>
         <dependency>
@@ -28,7 +28,7 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
         <dependency>
-            <!-- Yerel geliştirme token'ını imzalamak için (NimbusJwtEncoder). -->
+            <!-- For signing local development tokens (NimbusJwtEncoder). -->
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-jose</artifactId>
         </dependency>

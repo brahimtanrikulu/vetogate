@@ -11,8 +11,8 @@ export interface ParsedApiError {
   readonly isNotFound: boolean;
 }
 
-const SEPARATION_OF_DUTIES_TITLE_TR = 'görevler ayrılığı ihlali';
-const SEPARATION_OF_DUTIES_TITLE_EN = 'separation of duties';
+const SEPARATION_OF_DUTIES_TITLE = 'separation of duties violation';
+const SEPARATION_OF_DUTIES_PHRASE = 'separation of duties';
 
 export function extractProblemDetail(body: unknown): ProblemDetail | null {
   let candidate: unknown = body;
@@ -47,12 +47,8 @@ export function isSeparationOfDutiesProblem(
   if (status !== 403 || !problem?.title) {
     return false;
   }
-  const trLower = problem.title.toLocaleLowerCase('tr-TR');
-  const enLower = problem.title.toLocaleLowerCase('en-US');
-  return (
-    trLower.includes(SEPARATION_OF_DUTIES_TITLE_TR) ||
-    enLower.includes(SEPARATION_OF_DUTIES_TITLE_EN)
-  );
+  const lower = problem.title.toLocaleLowerCase('en-US');
+  return lower === SEPARATION_OF_DUTIES_TITLE || lower.includes(SEPARATION_OF_DUTIES_PHRASE);
 }
 
 export function parseApiError(error: unknown, fallbackMessage: string): ParsedApiError {

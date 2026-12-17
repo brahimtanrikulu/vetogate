@@ -20,12 +20,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * {@code approvals} tablosunun açık SQL deposu ({@link JdbcClient}).
+ * Explicit SQL repository for the {@code approvals} table ({@link JdbcClient}).
  * <p>
- * Tüm durum geçişleri tek bir koşullu {@code UPDATE ... WHERE} sorgusuyla yapılır;
- * etkilenen satır sayısı 0 ise geçiş reddedilmiş sayılır (yarış güvenli). Zaman bilgisi
- * veritabanının {@code now()} işlevinden değil, uygulamanın {@code Clock}'undan parametre
- * olarak geçilir.
+ * All state transitions use a single conditional {@code UPDATE ... WHERE} statement;
+ * 0 affected rows means the transition was rejected (race-safe). Timestamps are passed
+ * as parameters from the application {@code Clock} rather than the database {@code now()} function.
  */
 @Repository
 public class ApprovalRepository {
@@ -50,7 +49,7 @@ public class ApprovalRepository {
         this.jsonMapper = jsonMapper;
     }
 
-    /** Yeni bir onay kaydı ekler. */
+    /** Inserts a new approval record. */
     public void insert(Approval approval) {
         Objects.requireNonNull(approval, "approval");
         String argumentsJson = jsonMapper.writeValueAsString(approval.arguments());
@@ -94,7 +93,7 @@ public class ApprovalRepository {
                 .update();
     }
 
-    /** Kimliğe göre tek onay kaydı döner. */
+    /** Returns a single approval record by ID. */
     public Optional<Approval> findById(UUID id) {
         return jdbc.sql("select " + SELECT_COLUMNS + " from approvals where id = :id")
                 .param("id", id)
@@ -102,7 +101,7 @@ public class ApprovalRepository {
                 .optional();
     }
 
-    /** Belirli durumdaki kayıtları en yeniden eskiye doğru sınırla listeler. */
+    /** Lists records with the given status, newest first, up to the limit. */
     public List<Approval> findByStatus(ApprovalStatus status, int limit) {
         return jdbc.sql("select " + SELECT_COLUMNS
                         + " from approvals where status = :status order by created_at desc limit :limit")
@@ -112,7 +111,7 @@ public class ApprovalRepository {
                 .list();
     }
 
-    /** Tüm kayıtları en yeniden eskiye doğru sınırla listeler. */
+    /** Lists all records, newest first, up to the limit. */
     public List<Approval> findAll(int limit) {
         return jdbc.sql("select " + SELECT_COLUMNS + " from approvals order by created_at desc limit :limit")
                 .param("limit", limit)
@@ -121,9 +120,9 @@ public class ApprovalRepository {
     }
 
     /**
-     * {@code PENDING -> APPROVED | REJECTED} koşullu geçişi.
+     * Conditional {@code PENDING -> APPROVED | REJECTED} transition.
      *
-     * @return etkilenen satır sayısı (1 başarılı, 0 geçiş reddedildi)
+     * @return number of affected rows (1 if succeeded, 0 if transition rejected)
      */
     public int decide(
             UUID id,
@@ -133,7 +132,7 @@ public class ApprovalRepository {
             String reason,
             Instant now) {
         if (targetStatus != ApprovalStatus.APPROVED && targetStatus != ApprovalStatus.REJECTED) {
-            throw new IllegalArgumentException("Yalnız APPROVED veya REJECTED kararına geçilebilir: " + targetStatus);
+            throw new IllegalArgumentException("Can only transition to APPROVED or REJECTED: " + targetStatus);
         }
         return jdbc.sql("""
                 update approvals
@@ -157,9 +156,9 @@ public class ApprovalRepository {
     }
 
     /**
-     * Süresi dolan tüm {@code PENDING} kayıtlarını toplu olarak {@code EXPIRED} yapar.
+     * Marks all past-due {@code PENDING} records as {@code EXPIRED} in bulk.
      *
-     * @return süresi dolan kayıt sayısı
+     * @return number of expired records
      */
     public int expireDue(Instant now) {
         return expireDueReturning(now).size();
@@ -182,9 +181,9 @@ public class ApprovalRepository {
     }
 
     /**
-     * Onaylanmış ve henüz yürütülmemiş bir kaydı atomik olarak {@code RUNNING} durumuna alır.
+     * Atomically transitions an approved, not-yet-executed record to {@code RUNNING}.
      *
-     * @return 1 ise bu çağrı yürütme hakkını kazandı; 0 ise başka bir çağrı aldı ya da uygun değil
+     * @return 1 if this call won execution rights; 0 if another call claimed it or it is not eligible
      */
     public int claimForExecution(UUID id, Instant now) {
         return jdbc.sql("""
@@ -201,7 +200,7 @@ public class ApprovalRepository {
                 .update();
     }
 
-    /** {@code RUNNING} durumundaki kaydın yürütme sonucunu {@code DONE} olarak saklar. */
+    /** Stores the execution result of a {@code RUNNING} record and marks it {@code DONE}. */
     public int completeExecution(UUID id, McpSchema.CallToolResult result, Instant executedAt) {
         Objects.requireNonNull(result, "result");
         String resultJson = jsonMapper.writeValueAsString(result);

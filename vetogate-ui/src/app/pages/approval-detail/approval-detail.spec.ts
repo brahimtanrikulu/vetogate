@@ -147,8 +147,8 @@ describe('ApprovalDetailPage', () => {
     const approveReq = httpMock.expectOne(`/api/approvals/${VALID_ID}/approve`);
     approveReq.flush(
       {
-        title: 'Görevler ayrılığı ihlali',
-        detail: 'ayse kendi adına başlatılan isteği onaylayamaz.',
+        title: 'Separation of duties violation',
+        detail: 'ayse cannot approve a request initiated on their own behalf.',
         status: 403,
       },
       { status: 403, statusText: 'Forbidden' },
@@ -156,7 +156,9 @@ describe('ApprovalDetailPage', () => {
     fixture.detectChanges();
 
     expect(host.textContent).toContain('You cannot approve your own request');
-    expect(host.textContent).toContain('ayse kendi adına başlatılan isteği onaylayamaz.');
+    expect(host.textContent).toContain(
+      'ayse cannot approve a request initiated on their own behalf.',
+    );
 
     fixture.destroy();
   });

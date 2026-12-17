@@ -28,11 +28,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * İnsan onayı (HITL) durum makinesi ve idempotent yürütme servisi.
+ * Human-in-the-loop (HITL) approval state machine and idempotent execution service.
  * <p>
- * Görevler ayrılığı (isteği başlatan ajan ya da {@code on_behalf_of} kullanıcısı kendi
- * kaydını onaylayamaz ve reddedemez), tek seferlik upstream yürütmesi ve zaman aşımı
- * işaretlemesi burada yönetilir.
+ * Enforces separation of duties (the requesting agent or {@code on_behalf_of} user cannot
+ * approve or reject their own request), single-execution upstream dispatch, and expiration sweeps.
  */
 @Service
 public class ApprovalService {
@@ -72,12 +71,12 @@ public class ApprovalService {
         this.clock = clock.orElse(Clock.systemUTC());
     }
 
-    /** Uygulama saatine göre şimdiki zamanı döner. */
+    /** Returns the current instant according to the application clock. */
     public Instant now() {
         return clock.instant();
     }
 
-    /** Yeni bir {@code PENDING} onay kaydı oluşturur ve yapılandırılmışsa webhook bildirimi tetikler. */
+    /** Creates a new {@code PENDING} approval record and triggers a webhook notification if configured. */
     public Approval create(
             CallerContext caller,
             UpstreamToolCatalog.Entry entry,
@@ -114,34 +113,34 @@ public class ApprovalService {
                 .build();
         appendRequiredBefore(requestedAudit);
         repository.insert(approval);
-        log.info("Onay kaydı oluşturuldu: approval_id={} tool={} agent={} on_behalf_of={} expires_at={} correlation={}",
+        log.info("Approval created: approval_id={} tool={} agent={} on_behalf_of={} expires_at={} correlation={}",
                 approval.id(), approval.tool(), approval.agentId(), approval.onBehalfOf(),
                 approval.expiresAt(), approval.correlationId());
         webhookClient.notifyPending(approval);
         return approval;
     }
 
-    /** Tek onay kaydını döner; yoksa {@link ApprovalNotFoundException} fırlatır. */
+    /** Returns a single approval record, or throws {@link ApprovalNotFoundException} if absent. */
     public Approval findById(UUID id) {
         return repository.findById(id).orElseThrow(() -> new ApprovalNotFoundException(id));
     }
 
-    /** Tek onay kaydını {@link Optional} olarak döner. */
+    /** Returns a single approval record as an {@link Optional}. */
     public Optional<Approval> findOptional(UUID id) {
         return repository.findById(id);
     }
 
-    /** Duruma göre (veya tümü) en yeni 100 onay kaydını listeler. */
+    /** Lists the newest 100 approval records, optionally filtered by status. */
     public List<Approval> list(ApprovalStatus status) {
         return status == null
                 ? repository.findAll(MAX_LIST_LIMIT)
                 : repository.findByStatus(status, MAX_LIST_LIMIT);
     }
 
-    /** {@code PENDING} kaydı onaylar; görevler ayrılığı ve koşullu geçiş kurallarını uygular. */
+    /** Approves a {@code PENDING} record, enforcing separation of duties and conditional state transition rules. */
     public Approval approve(UUID id, String approver, String reason) {
         Approval current = findById(id);
-        enforceSeparationOfDuties(current, approver, "onaylayamaz");
+        enforceSeparationOfDuties(current, approver, "approve");
 
         String normalizedReason = (reason == null || reason.isBlank()) ? null : reason.trim();
         Instant now = clock.instant();
@@ -156,18 +155,18 @@ public class ApprovalService {
                 .actor(approver)
                 .detail("reason", decided.decisionReason())
                 .build());
-        log.info("Onay verildi: approval_id={} approver={} tool={} correlation={}",
+        log.info("Approval granted: approval_id={} approver={} tool={} correlation={}",
                 id, approver, decided.tool(), decided.correlationId());
         return decided;
     }
 
-    /** {@code PENDING} kaydı reddeder; gerekçe zorunludur ve görevler ayrılığı geçerlidir. */
+    /** Rejects a {@code PENDING} record; a reason is required and separation of duties is enforced. */
     public Approval reject(UUID id, String approver, String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new InvalidApprovalRequestException("Red gerekçesi zorunludur");
+            throw new InvalidApprovalRequestException("Rejection reason is required");
         }
         Approval current = findById(id);
-        enforceSeparationOfDuties(current, approver, "reddedemez");
+        enforceSeparationOfDuties(current, approver, "reject");
 
         Instant now = clock.instant();
         int updated = repository.decide(id, current.version(), ApprovalStatus.REJECTED, approver, reason.trim(), now);
@@ -181,12 +180,12 @@ public class ApprovalService {
                 .actor(approver)
                 .detail("reason", decided.decisionReason())
                 .build());
-        log.info("Onay reddedildi: approval_id={} approver={} tool={} reason={} correlation={}",
+        log.info("Approval rejected: approval_id={} approver={} tool={} reason={} correlation={}",
                 id, approver, decided.tool(), decided.decisionReason(), decided.correlationId());
         return decided;
     }
 
-    /** Süresi dolan tüm {@code PENDING} kayıtlarını periyodik olarak {@code EXPIRED} yapar. */
+    /** Periodically marks all past-due {@code PENDING} records as {@code EXPIRED}. */
     @Scheduled(fixedDelayString = "${vetogate.approval.expiry-check:30s}")
     public int expireDue() {
         List<Approval> expired = repository.expireDueReturning(clock.instant());
@@ -197,26 +196,25 @@ public class ApprovalService {
                     .build());
         }
         if (!expired.isEmpty()) {
-            log.info("Süresi dolan {} onay kaydı EXPIRED olarak işaretlendi", expired.size());
+            log.info("Marked {} past-due approval records as EXPIRED", expired.size());
         }
         else {
-            log.debug("Süresi dolan onay kaydı yok");
+            log.debug("No past-due approval records found");
         }
         return expired.size();
     }
 
     /**
-     * Onaylanmış bir çağrıyı upstream'e en fazla bir kez iletir (idempotent yürütme).
+     * Dispatches an approved call to the upstream at most once (idempotent execution).
      * <p>
-     * Önce veritabanında {@code APPROVED + NOT_STARTED -> RUNNING} atomik geçişi denenir.
-     * Kazanan çağrı yalnız kayıtta saklı {@code upstream}, {@code upstreamTool} ve
-     * {@code arguments} değerleriyle upstream'i çağırır, sonucu {@code DONE} olarak kaydeder.
-     * Sonraki çağrılar upstream'e gitmeden saklı sonucu döner.
+     * First attempts an atomic {@code APPROVED + NOT_STARTED -> RUNNING} transition in the database.
+     * The winning call invokes the upstream using only the {@code upstream}, {@code upstreamTool}, and
+     * {@code arguments} persisted in the record, then stores the result as {@code DONE}.
+     * Subsequent calls return the stored result without contacting the upstream.
      * <p>
-     * <b>Fail-closed kuralı:</b> upstream hata verirse sonuç {@code isError=true} ile
-     * {@code DONE} kaydedilir ve otomatik tekrar yapılmaz. Süreç çökmesi gibi bir nedenle
-     * {@code RUNNING} durumunda kalan bir kayıt, çift yürütme riski yüzünden asla otomatik
-     * olarak yeniden yürütülmez.
+     * <b>Fail-closed rule:</b> if the upstream returns an error, the result is stored as {@code DONE}
+     * with {@code isError=true} and is not automatically retried. A record left in {@code RUNNING}
+     * (e.g., due to a process crash) is never automatically re-executed to prevent double execution.
      */
     public McpSchema.CallToolResult executeOnce(Approval approval, CallerContext caller) {
         Instant now = clock.instant();
@@ -238,33 +236,33 @@ public class ApprovalService {
                     .detail("result_hash", resultHash)
                     .detail("duration_ms", durationMs)
                     .build());
-            log.info("Onaylı çağrı yürütüldü: approval_id={} tool={} isError={} correlation={}",
+            log.info("Executed approved call: approval_id={} tool={} isError={} correlation={}",
                     approval.id(), approval.tool(), isError, caller.correlationId());
             return result;
         }
 
         Approval current = repository.findById(approval.id()).orElse(null);
         if (current == null) {
-            return errorResult("Onay bulunamadı");
+            return errorResult("Approval not found");
         }
         if (current.execution() == ExecutionState.DONE) {
             return current.result() != null
                     ? current.result()
-                    : errorResult("Onaylı çağrının saklı sonucu bulunamadı (approval_id: " + current.id() + ")");
+                    : errorResult("Stored result for approved call was not found (approval_id: " + current.id() + ")");
         }
         if (current.execution() == ExecutionState.RUNNING) {
-            return errorResult("Onaylı çağrı şu anda yürütülüyor; lütfen kısa süre sonra tekrar sorgulayın (approval_id: "
+            return errorResult("Approved call is currently executing; please poll again shortly (approval_id: "
                     + current.id() + ")");
         }
         if (current.status() == ApprovalStatus.REJECTED) {
-            return errorResult("Onaycı reddetti (approval_id: " + current.id() + "). Gerekçe: "
+            return errorResult("Rejected by approver (approval_id: " + current.id() + "). Reason: "
                     + current.decisionReason());
         }
         if (current.status() == ApprovalStatus.EXPIRED || !current.expiresAt().isAfter(now)) {
-            return errorResult("Onay süresi doldu (approval_id: " + current.id() + ")");
+            return errorResult("Approval expired (approval_id: " + current.id() + ")");
         }
-        return errorResult("Onay henüz yürütmeye uygun değil (approval_id: " + current.id()
-                + ", durum: " + current.status() + ")");
+        return errorResult("Approval is not yet ready for execution (approval_id: " + current.id()
+                + ", status: " + current.status() + ")");
     }
 
     private McpSchema.CallToolResult invokeUpstream(Approval approval, CallerContext caller) {
@@ -274,43 +272,44 @@ public class ApprovalService {
             if (outcome instanceof McpSchema.CallToolResult callResult) {
                 return callResult;
             }
-            // Çok turlu InputRequiredResult onaylı yürütmede desteklenmez; tekrar denenmez.
-            log.warn("Onaylı çağrı ek girdi istedi; desteklenmiyor: approval_id={} tool={}",
+            // Multi-turn InputRequiredResult is not supported for approved executions and is not retried.
+            log.warn("Approved call requested additional input; not supported: approval_id={} tool={}",
                     approval.id(), approval.tool());
-            return errorResult("Onaylı çağrı ek girdi istedi; desteklenmiyor (approval_id: " + approval.id() + ")");
+            return errorResult("Approved call requested additional input, which is not supported (approval_id: "
+                    + approval.id() + ")");
         }
         catch (RuntimeException e) {
-            log.warn("Onaylı çağrı yürütülürken upstream '{}' hata verdi: approval_id={} hata={}",
+            log.warn("Upstream '{}' failed while executing approved call: approval_id={} error={}",
                     approval.upstream(), approval.id(), e.toString());
-            return errorResult("Onaylı çağrı yürütülemedi: upstream '" + approval.upstream()
-                    + "' hata verdi (approval_id: " + approval.id() + "). Korelasyon: " + caller.correlationId());
+            return errorResult("Approved call failed: upstream '" + approval.upstream()
+                    + "' returned an error (approval_id: " + approval.id() + "). Correlation: " + caller.correlationId());
         }
     }
 
     private static void enforceSeparationOfDuties(Approval approval, String approver, String action) {
         if (approver == null || approver.isBlank()) {
-            throw new SeparationOfDutiesException("Onaylayan kimliği bulunamadı");
+            throw new SeparationOfDutiesException("Approver identity not found");
         }
         if (approver.equals(approval.agentId())) {
             throw new SeparationOfDutiesException(
-                    "Görevler ayrılığı ihlali: çağrıyı yapan ajan kendi talebini " + action);
+                    "Separation of duties violation: the requesting agent cannot " + action + " its own request");
         }
         if (approval.onBehalfOf() != null && approver.equals(approval.onBehalfOf())) {
             throw new SeparationOfDutiesException(
-                    "Görevler ayrılığı ihlali: adına işlem yapılan kullanıcı kendi talebini " + action);
+                    "Separation of duties violation: the on-behalf-of user cannot " + action + " their own request");
         }
     }
 
     private ApprovalConflictException conflictException(UUID id, Instant now) {
         Approval latest = repository.findById(id).orElse(null);
         if (latest == null) {
-            return new ApprovalConflictException("Onay kaydı artık mevcut değil: " + id);
+            return new ApprovalConflictException("Approval record no longer exists: " + id);
         }
         ApprovalStatus effectiveStatus = (latest.status() == ApprovalStatus.PENDING && !latest.expiresAt().isAfter(now))
                 ? ApprovalStatus.EXPIRED
                 : latest.status();
         return new ApprovalConflictException(
-                "Onay kaydı karara bağlanamaz; güncel durum: " + effectiveStatus);
+                "Approval cannot be decided; current status: " + effectiveStatus);
     }
 
     private void appendRequiredBefore(AuditEntry entry) {

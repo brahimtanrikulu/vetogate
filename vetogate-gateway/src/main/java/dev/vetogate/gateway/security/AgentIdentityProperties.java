@@ -4,16 +4,16 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Ajan kimliği ayarları ({@code vetogate.security}).
+ * Agent identity settings ({@code vetogate.security}).
  * <p>
- * Üretimde JWT doğrulaması Spring Boot'un standart ayarlarıyla yapılır
- * ({@code spring.security.oauth2.resourceserver.jwt.issuer-uri} ya da {@code jwk-set-uri}).
- * {@code dev-hmac-secret} ve {@code dev-login} yalnız yerel geliştirme içindir.
+ * In production, JWT validation uses Spring Boot's standard properties
+ * ({@code spring.security.oauth2.resourceserver.jwt.issuer-uri} or {@code jwk-set-uri}).
+ * {@code dev-hmac-secret} and {@code dev-login} are for local development only.
  *
- * @param claims        kimlik alanlarının JWT'deki claim adları
- * @param devHmacSecret doluysa HS256 ile imzalı yerel token'lar kabul edilir (en az 32 bayt)
- * @param devAudience   yerel token'larda beklenen {@code aud} değeri
- * @param devLogin      yalnız yerel geliştirmede {@code POST /api/dev/token} ucunu açar
+ * @param claims        JWT claim names for identity fields
+ * @param devHmacSecret when set, accepts locally HS256-signed tokens (at least 32 bytes)
+ * @param devAudience   expected {@code aud} value in local dev tokens
+ * @param devLogin      enables the {@code POST /api/dev/token} endpoint for local development only
  */
 @ConfigurationProperties("vetogate.security")
 public record AgentIdentityProperties(
@@ -25,11 +25,11 @@ public record AgentIdentityProperties(
     public AgentIdentityProperties {
         if (devLogin && !hasDevHmacSecret(devHmacSecret)) {
             throw new IllegalArgumentException(
-                    "vetogate.security.dev-login=true iken vetogate.security.dev-hmac-secret boş olamaz");
+                    "vetogate.security.dev-hmac-secret cannot be blank when vetogate.security.dev-login=true");
         }
     }
 
-    /** Yerel geliştirici girişi hem açık hem de HS256 anahtarı tanımlıysa {@code true}. */
+    /** Returns {@code true} when local dev login is enabled and the HS256 secret is configured. */
     public boolean isDevLoginEnabled() {
         return devLogin && hasDevHmacSecret(devHmacSecret);
     }
@@ -39,9 +39,9 @@ public record AgentIdentityProperties(
     }
 
     /**
-     * @param agent      ajan kimliği; token'da yoksa istek 401 alır
-     * @param onBehalfOf ajanın adına çalıştığı kullanıcı; isteğe bağlı
-     * @param session    oturum kimliği; yoksa {@code X-Gateway-Session} başlığı ya da yeni oturum
+     * @param agent      agent identity; missing claim yields HTTP 401
+     * @param onBehalfOf user on whose behalf the agent acts; optional
+     * @param session    session ID; falls back to {@code X-Gateway-Session} header or a generated ID
      */
     public record Claims(
             @DefaultValue("sub") String agent,

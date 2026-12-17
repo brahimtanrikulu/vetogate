@@ -16,7 +16,7 @@
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>Vetogate</name>
-    <description>MCP güvenlik ve insan onayı gateway'i</description>
+    <description>MCP security and human-approval gateway</description>
 
     <modules>
         <module>vetogate-fake-payments</module>
@@ -30,7 +30,7 @@
     <properties>
         <java.version>25</java.version>
         <spring-ai.version>2.1.0</spring-ai.version>
-        <!-- Spring AI 2.1.0'ın kullandığı sürümle aynı; BOM bunu yönetmiyor. -->
+        <!-- Same version used by Spring AI 2.1.0; not managed by the BOM. -->
         <mcp-sdk.version>2.2.0</mcp-sdk.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
