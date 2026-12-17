@@ -1,0 +1,42 @@
+<div class="app-shell">
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" routerLink="/" aria-label="Vetogate Onay ana sayfa">
+        <span class="brand__mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M12 2.5L4.5 5.75V11.5C4.5 16.45 7.7 20.92 12 22C16.3 20.92 19.5 16.45 19.5 11.5V5.75L12 2.5Z"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M8.75 12.25L10.9 14.4L15.4 9.9"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <span class="brand__title">Vetogate Onay</span>
+      </a>
+
+      @if (auth.isAuthenticated()) {
+        <div class="topbar__account">
+          <span class="user-pill" title="Oturum açan kullanıcı">
+            <span class="user-pill__dot" aria-hidden="true"></span>
+            <span class="user-pill__name">{{ auth.subject() }}</span>
+          </span>
+          <button type="button" class="btn btn--ghost topbar__logout" (click)="onLogout()">
+            Çıkış
+          </button>
+        </div>
+      }
+    </div>
+  </header>
+
+  <main class="app-main">
+    <router-outlet />
+  </main>
+</div>

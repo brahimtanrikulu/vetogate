@@ -7,6 +7,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,9 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -32,10 +36,15 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.servlet.function.ServerRequest;
 
 /**
  * Ajan kimliği: her istek geçerli bir JWT taşımalı (deny-by-default).
+ * <p>
+ * Yalnız onay ekranı statik kaynakları ({@code /approvals/**}, GET/HEAD), UI yapılandırma
+ * ucu ({@code GET /api/ui/config}) ve açıksa yerel geliştirici girişi ({@code POST /api/dev/token})
+ * token istemez.
  * <p>
  * JWT çözücü iki yoldan gelir:
  * <ul>
@@ -54,7 +63,60 @@ public class SecurityConfig {
 
     private static final String APPROVE_AUTHORITY = "SCOPE_vetogate:approve";
 
+    // Angular bileşen stillerini çalışma zamanında <style> olarak eklediği için
+    // style-src 'unsafe-inline' gerekir.
+    private static final String UI_CSP = "default-src 'self'; script-src 'self'; "
+            + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
+            + "connect-src 'self'; object-src 'none'; base-uri 'self'; "
+            + "form-action 'self'; frame-ancestors 'none'";
+
+    /**
+     * Onay ekranı statik kaynakları ve SPA yolları ({@code /approvals/**}).
+     * Statik dosyalar veri içermez; yalnız GET/HEAD açıktır, POST vb. reddedilir.
+     */
     @Bean
+    @Order(1)
+    SecurityFilterChain uiSecurity(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/approvals", "/approvals/**")
+                .authorizeHttpRequests(requests -> requests
+                        .dispatcherTypeMatchers(DispatcherType.FORWARD).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/approvals", "/approvals/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/approvals", "/approvals/**").permitAll()
+                        .anyRequest().denyAll())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(UI_CSP))
+                        .referrerPolicy(referrer -> referrer
+                                .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .frameOptions(frame -> frame.deny())
+                        .contentTypeOptions(Customizer.withDefaults()))
+                .build();
+    }
+
+    /**
+     * Token gerektirmeyen UI yapılandırma ucu ve (yalnız açıksa) yerel geliştirici girişi.
+     * API yanıtlarına UI CSP başlıkları eklenmez ve {@link CallerContextFilter} çalışmaz.
+     */
+    @Bean
+    @Order(2)
+    SecurityFilterChain publicApiSecurity(HttpSecurity http, AgentIdentityProperties properties) throws Exception {
+        return http
+                .securityMatchers(matchers -> {
+                    matchers.requestMatchers(HttpMethod.GET, "/api/ui/config");
+                    if (properties.isDevLoginEnabled()) {
+                        matchers.requestMatchers(HttpMethod.POST, "/api/dev/token");
+                    }
+                })
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .build();
+    }
+
+    @Bean
+    @Order(3)
     SecurityFilterChain gatewaySecurity(
             HttpSecurity http,
             AgentIdentityProperties properties,

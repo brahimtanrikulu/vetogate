@@ -1,0 +1,302 @@
+<section class="detail-page">
+  <nav class="detail-nav" aria-label="Gezinme">
+    <a class="back-link" routerLink="/">
+      <span aria-hidden="true">←</span>
+      <span>Onay listesi</span>
+    </a>
+  </nav>
+
+  @if (invalidId()) {
+    <article class="glass-card state-card" role="alert">
+      <h1 class="state-card__title">Geçersiz onay kimliği</h1>
+      <p class="state-card__detail">
+        İstenen adres geçerli bir onay UUID biçimine sahip değil.
+      </p>
+      <a class="btn btn--primary state-card__action" routerLink="/">Listeye dön</a>
+    </article>
+  } @else if (loading() && !approval()) {
+    <div class="glass-card state-card" role="status" aria-live="polite">
+      <p class="state-card__title">Onay kaydı yükleniyor…</p>
+    </div>
+  } @else if (loadError(); as err) {
+    <article class="glass-card state-card" role="alert">
+      <h1 class="state-card__title">{{ err.title }}</h1>
+      <p class="state-card__detail">{{ err.detail }}</p>
+      <div class="state-card__actions">
+        @if (!err.isNotFound) {
+          <button type="button" class="btn btn--primary" (click)="retryLoad()">
+            Tekrar dene
+          </button>
+        }
+        <a class="btn btn--ghost" routerLink="/">Listeye dön</a>
+      </div>
+    </article>
+  } @else if (approval(); as item) {
+    <header class="glass-card hero-card">
+      <div class="hero-card__top">
+        <div class="hero-card__title-group">
+          <p class="hero-card__eyebrow">Araç Çağrısı</p>
+          <h1 class="hero-card__tool mono">{{ item.tool }}</h1>
+        </div>
+        <div class="hero-card__status">
+          <app-status-badge [status]="item.status" />
+          @if (item.status === 'PENDING') {
+            <span class="hero-card__countdown">
+              <span class="hero-card__countdown-label">Kalan süre:</span>
+              <app-countdown
+                [expiresAt]="item.expiresAt"
+                (expiredChange)="onCountdownExpired($event)"
+              />
+            </span>
+          }
+        </div>
+      </div>
+
+      @if (canDecide()) {
+        <div class="hero-card__actions">
+          <button
+            type="button"
+            class="btn btn--approve hero-card__btn"
+            [disabled]="submitting()"
+            (click)="openSheet('approve', $event)"
+          >
+            Onayla
+          </button>
+          <button
+            type="button"
+            class="btn btn--reject hero-card__btn"
+            [disabled]="submitting()"
+            (click)="openSheet('reject', $event)"
+          >
+            Reddet
+          </button>
+        </div>
+      }
+    </header>
+
+    @if (actionSuccess(); as successMessage) {
+      <div class="alert alert--success" role="status" aria-live="polite">
+        {{ successMessage }}
+      </div>
+    }
+
+    @if (actionError(); as err) {
+      <div class="alert alert--error" role="alert" aria-live="assertive">
+        <span class="alert__title">{{ err.title }}</span>
+        <span>{{ err.detail }}</span>
+      </div>
+    }
+
+    <div class="detail-grid">
+      <article class="glass-card section-card" aria-labelledby="section-request">
+        <h2 id="section-request" class="section-card__title">İstek</h2>
+        <dl class="kv-list">
+          <div class="kv-item">
+            <dt>Ajan</dt>
+            <dd class="mono">{{ item.agentId }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Adına</dt>
+            <dd>{{ item.onBehalfOf ?? '—' }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Oturum</dt>
+            <dd class="mono">{{ item.sessionId }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Korelasyon kimliği</dt>
+            <dd class="mono">{{ item.correlationId }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Upstream</dt>
+            <dd class="mono">{{ item.upstream }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Upstream aracı</dt>
+            <dd class="mono">{{ item.upstreamTool }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Oluşturulma</dt>
+            <dd>{{ formatDateTime(item.createdAt) }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Son geçerlilik</dt>
+            <dd>{{ formatDateTime(item.expiresAt) }}</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="glass-card section-card" aria-labelledby="section-policy">
+        <h2 id="section-policy" class="section-card__title">Politika</h2>
+        <dl class="kv-list">
+          <div class="kv-item">
+            <dt>Kural</dt>
+            <dd class="mono">{{ item.ruleId ?? '—' }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Politika sürümü</dt>
+            <dd class="mono">{{ item.policyVersion }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Kayıt sürümü</dt>
+            <dd class="mono">{{ item.version }}</dd>
+          </div>
+        </dl>
+      </article>
+    </div>
+
+    <article class="glass-card section-card" aria-labelledby="section-arguments">
+      <h2 id="section-arguments" class="section-card__title">Parametreler</h2>
+
+      @if (argumentsView().found) {
+        <div class="alert alert--error" role="alert">
+          <span class="alert__title">Güvenlik uyarısı</span>
+          <span>Parametrelerde görünmez/yön değiştiren karakter var — dikkatli inceleyin.</span>
+        </div>
+      }
+
+      <pre class="code-block"><code>{{ argumentsView().text }}</code></pre>
+    </article>
+
+    <div class="detail-grid">
+      <article class="glass-card section-card" aria-labelledby="section-decision">
+        <h2 id="section-decision" class="section-card__title">Karar</h2>
+        @if (item.decidedAt || item.decidedBy || item.decisionReason) {
+          <dl class="kv-list">
+            <div class="kv-item">
+              <dt>Karar veren</dt>
+              <dd>{{ item.decidedBy ?? '—' }}</dd>
+            </div>
+            <div class="kv-item">
+              <dt>Karar zamanı</dt>
+              <dd>{{ formatDateTime(item.decidedAt) }}</dd>
+            </div>
+            <div class="kv-item">
+              <dt>Gerekçe</dt>
+              <dd class="kv-value--wrap">{{ item.decisionReason ?? '—' }}</dd>
+            </div>
+          </dl>
+        } @else {
+          <p class="section-card__empty">Henüz karar verilmedi.</p>
+        }
+      </article>
+
+      <article class="glass-card section-card" aria-labelledby="section-execution">
+        <h2 id="section-execution" class="section-card__title">Yürütme</h2>
+        <dl class="kv-list">
+          <div class="kv-item">
+            <dt>Yürütme durumu</dt>
+            <dd>{{ formatExecutionState(item.execution) }}</dd>
+          </div>
+          <div class="kv-item">
+            <dt>Yürütme zamanı</dt>
+            <dd>{{ formatDateTime(item.executedAt) }}</dd>
+          </div>
+        </dl>
+
+        @if (item.result; as execResult) {
+          <div class="result-box" [class.result-box--error]="execResult.isError === true">
+            <div class="result-box__header">
+              <span class="result-box__title">Sonuç</span>
+              @if (execResult.isError === true) {
+                <span class="result-error-pill">Hata</span>
+              }
+            </div>
+
+            @for (block of resultTextBlocks(); track block.key) {
+              <pre class="code-block code-block--compact"><code>{{ block.text }}</code></pre>
+            }
+
+            @if (structuredResultView(); as structured) {
+              <div class="result-box__structured">
+                <p class="result-box__subtitle">Yapılandırılmış sonuç</p>
+                <pre class="code-block code-block--compact"><code>{{ structured.text }}</code></pre>
+              </div>
+            }
+          </div>
+        }
+      </article>
+    </div>
+  }
+</section>
+
+<dialog
+  #decisionDialog
+  class="decision-sheet"
+  aria-labelledby="decision-sheet-title"
+  (cancel)="onDialogCancel($event)"
+  (keydown.escape)="onDialogCancel($event)"
+  (click)="onDialogBackdropClick($event)"
+>
+  @if (activeAction(); as action) {
+    <form class="decision-sheet__panel" (submit)="onSubmitDecision($event)" novalidate>
+      <header class="decision-sheet__header">
+        <h2 id="decision-sheet-title" class="decision-sheet__title">
+          @if (action === 'approve') {
+            İsteği onayla
+          } @else {
+            İsteği reddet
+          }
+        </h2>
+        <p class="decision-sheet__subtitle">
+          @if (action === 'approve') {
+            Onaylandığında ajan araç çağrısını yalnızca bu kayıttaki parametrelerle çalıştırabilir.
+          } @else {
+            Reddedilen araç çağrısı upstream sunucusuna iletilmez. Lütfen gerekçe belirtin.
+          }
+        </p>
+      </header>
+
+      <div class="form-field">
+        <label class="field-label" for="decision-reason">
+          @if (action === 'approve') {
+            Gerekçe (isteğe bağlı)
+          } @else {
+            Ret gerekçesi (zorunlu)
+          }
+        </label>
+        <textarea
+          #reasonInput
+          id="decision-reason"
+          class="field-textarea"
+          rows="3"
+          [attr.placeholder]="
+            action === 'approve'
+              ? 'İsteğe bağlı onay notu ekleyin'
+              : 'Reddetme nedenini yazın'
+          "
+          [required]="action === 'reject'"
+          [value]="reason()"
+          [disabled]="submitting()"
+          (input)="onReasonInput($event)"
+        ></textarea>
+      </div>
+
+      <footer class="decision-sheet__actions">
+        <button
+          type="button"
+          class="btn btn--ghost"
+          [disabled]="submitting()"
+          (click)="closeDialog()"
+        >
+          Vazgeç
+        </button>
+        <button
+          type="submit"
+          class="btn"
+          [class.btn--approve]="action === 'approve'"
+          [class.btn--reject]="action === 'reject'"
+          [disabled]="isSubmitDisabled()"
+        >
+          @if (submitting()) {
+            Gönderiliyor…
+          } @else if (action === 'approve') {
+            Onayı gönder
+          } @else {
+            Reddi gönder
+          }
+        </button>
+      </footer>
+    </form>
+  }
+</dialog>

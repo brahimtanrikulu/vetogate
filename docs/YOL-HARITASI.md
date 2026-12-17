@@ -110,11 +110,14 @@ Yapılacaklar:
 - Tablo tabanlı testler: her kural için allow, deny ve risk sonucu doğrulanıyor.
 - Şeması değişen araç testte bloklanıyor.
 
-## Faz 3 — İnsan onayı (HITL) akışı — projenin kalbi 🚧
+## Faz 3 — İnsan onayı (HITL) akışı — projenin kalbi ✅
 
 **3a ✅ (17 Aralık 2026):** Postgres durum makinesi, `gateway.check_approval`, onay REST
 API'si, webhook. Dört "bitti" kriterinin dördü de testle kanıtlı. Kodu Gemini 4 Neon yazdı.
-Ayrıntı: [faz3/sonuc-3a.md](faz3/sonuc-3a.md). **3b (sırada):** Angular onay ekranı.
+Ayrıntı: [faz3/sonuc-3a.md](faz3/sonuc-3a.md).
+**3b ✅ (18 Aralık 2026):** Angular 22 onay ekranı (gateway jar'ına gömülü, `/approvals/`),
+CSP, görünmez karakter uyarısı, geliştirici girişi, demo ajanda uçtan uca onay senaryosu.
+Ayrıntı: [faz3/sonuc-3b.md](faz3/sonuc-3b.md).
 
 Yapılacaklar:
 - Postgres'te durum makinesi:

@@ -1,0 +1,117 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ApprovalApi } from '../../core/approval-api';
+import { AuthService, sanitizeReturnUrl } from '../../core/auth.service';
+import { parseApiError } from '../../core/problem';
+
+@Component({
+  selector: 'app-login-page',
+  templateUrl: './login.html',
+  styleUrl: './login.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class LoginPage implements OnInit {
+  private readonly api = inject(ApprovalApi);
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly devLogin = signal(false);
+  protected readonly configLoaded = signal(false);
+
+  protected readonly devSubject = signal('');
+  protected readonly devSubmitting = signal(false);
+  protected readonly devError = signal<string | null>(null);
+
+  protected readonly rawToken = signal('');
+  protected readonly tokenError = signal<string | null>(null);
+
+  ngOnInit(): void {
+    this.api
+      .getUiConfig()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (config) => {
+          this.devLogin.set(config.devLogin === true);
+          this.configLoaded.set(true);
+        },
+        error: () => {
+          this.devLogin.set(false);
+          this.configLoaded.set(true);
+        },
+      });
+  }
+
+  protected onDevSubjectInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.devSubject.set(target.value);
+    if (this.devError() !== null) {
+      this.devError.set(null);
+    }
+  }
+
+  protected onTokenInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement;
+    this.rawToken.set(target.value);
+    if (this.tokenError() !== null) {
+      this.tokenError.set(null);
+    }
+  }
+
+  protected onDevLoginSubmit(event: Event): void {
+    event.preventDefault();
+    if (this.devSubmitting()) {
+      return;
+    }
+
+    const subject = this.devSubject().trim();
+    if (subject.length === 0) {
+      this.devError.set('Kullanıcı adı zorunludur.');
+      return;
+    }
+
+    this.devSubmitting.set(true);
+    this.devError.set(null);
+
+    this.api
+      .requestDevToken(subject)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          const result = this.auth.setToken(response.token);
+          this.devSubmitting.set(false);
+          if (!result.ok) {
+            this.devError.set(result.error);
+            return;
+          }
+          this.navigateAfterLogin();
+        },
+        error: (err: unknown) => {
+          this.devSubmitting.set(false);
+          const parsed = parseApiError(err, 'Geliştirici tokenı alınamadı.');
+          this.devError.set(parsed.detail);
+        },
+      });
+  }
+
+  protected onTokenSubmit(event: Event): void {
+    event.preventDefault();
+    this.tokenError.set(null);
+
+    const result = this.auth.setToken(this.rawToken());
+    if (!result.ok) {
+      this.tokenError.set(result.error);
+      return;
+    }
+
+    this.navigateAfterLogin();
+  }
+
+  private navigateAfterLogin(): void {
+    const rawReturnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    const safeTarget = sanitizeReturnUrl(rawReturnUrl);
+    void this.router.navigateByUrl(safeTarget);
+  }
+}

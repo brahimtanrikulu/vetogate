@@ -47,6 +47,8 @@ vetogate:
     ui-base-url: http://localhost:8080/approvals
     webhook-url:
     webhook-secret:
+  security:
+    dev-login: false
   # Upstream'ler: her biri ya 'url' (HTTP) ya da 'command' + 'args' (stdio).
   # Örnek için application-dev.yml dosyasına bakın.
   upstreams: {}

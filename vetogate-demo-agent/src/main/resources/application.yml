@@ -15,3 +15,7 @@ vetogate:
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
     agent-id: demo-agent
     on-behalf-of: ayse
+    skip-approval: false
+    approval-wait: 5m
+    # Gateway'in senkron onay beklemesinden uzun olmalı.
+    call-timeout: 90s
