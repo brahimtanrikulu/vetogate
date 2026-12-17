@@ -18,6 +18,8 @@ vetogate:
   security:
     # Demo ajan (vetogate-demo-agent) aynı anahtarla HS256 token imzalar.
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
+    # Yerel onay ekranı için geliştirici girişi. Üretimde kapalı (false) kalmalı.
+    dev-login: true
   upstreams:
     payments:
       url: http://localhost:8081/mcp

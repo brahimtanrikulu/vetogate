@@ -1,0 +1,230 @@
+import { Injectable, computed, signal } from '@angular/core';
+
+export interface JwtClaims {
+  readonly sub: string;
+  readonly exp: number;
+  readonly scopes: readonly string[];
+}
+
+export type TokenValidationResult =
+  | { readonly ok: true; readonly claims: JwtClaims }
+  | { readonly ok: false; readonly error: string };
+
+const STORAGE_KEY = 'vetogate.auth.token';
+const BASE64URL_SEGMENT = /^[A-Za-z0-9_-]+$/;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
+
+export function sanitizeReturnUrl(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') {
+    return '/';
+  }
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    return '/';
+  }
+  if (trimmed.includes('\\') || CONTROL_CHARS.test(trimmed)) {
+    return '/';
+  }
+  if (trimmed === '/login' || trimmed.startsWith('/login?') || trimmed.startsWith('/login/')) {
+    return '/';
+  }
+  try {
+    const parsed = new URL(trimmed, 'https://vetogate.local');
+    if (parsed.origin !== 'https://vetogate.local') {
+      return '/';
+    }
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch {
+    return '/';
+  }
+}
+
+function decodeBase64UrlToUtf8(segment: string): string | null {
+  if (!BASE64URL_SEGMENT.test(segment)) {
+    return null;
+  }
+  const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const paddingLength = (4 - (base64.length % 4)) % 4;
+  const padded = base64 + '='.repeat(paddingLength);
+  try {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function extractScopes(payload: Record<string, unknown>): readonly string[] {
+  const rawScope = payload['scope'] ?? payload['scp'];
+  if (typeof rawScope === 'string') {
+    return rawScope
+      .split(/\s+/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+  if (Array.isArray(rawScope)) {
+    return rawScope
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+  return [];
+}
+
+export function parseAndValidateJwt(rawToken: string, nowMs: number = Date.now()): TokenValidationResult {
+  const token = rawToken.trim();
+  if (token.length === 0) {
+    return { ok: false, error: 'Token boş olamaz.' };
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { ok: false, error: 'Geçersiz JWT biçimi. Token 3 parçadan oluşmalıdır.' };
+  }
+
+  const [headerPart, payloadPart, signaturePart] = parts;
+  if (!BASE64URL_SEGMENT.test(signaturePart)) {
+    return { ok: false, error: 'Geçersiz JWT biçimi. Base64url karakterleri bekleniyor.' };
+  }
+
+  const headerText = decodeBase64UrlToUtf8(headerPart);
+  const payloadText = decodeBase64UrlToUtf8(payloadPart);
+  if (headerText === null || payloadText === null) {
+    return { ok: false, error: 'Token çözümlenemedi. Geçerli bir base64url JWT girin.' };
+  }
+
+  const header = parseJsonObject(headerText);
+  const payload = parseJsonObject(payloadText);
+  if (header === null || payload === null) {
+    return { ok: false, error: 'Token içeriği geçerli bir JSON nesnesi değil.' };
+  }
+
+  const sub = payload['sub'];
+  if (typeof sub !== 'string' || sub.trim().length === 0) {
+    return { ok: false, error: 'Token içinde geçerli kullanıcı bilgisi (sub) bulunamadı.' };
+  }
+
+  const exp = payload['exp'];
+  if (typeof exp !== 'number' || !Number.isFinite(exp)) {
+    return { ok: false, error: 'Token içinde geçerli son geçerlilik zamanı (exp) bulunamadı.' };
+  }
+
+  if (exp * 1000 <= nowMs) {
+    return { ok: false, error: 'Token süresi dolmuş. Yeni bir token ile giriş yapın.' };
+  }
+
+  return {
+    ok: true,
+    claims: {
+      sub: sub.trim(),
+      exp,
+      scopes: extractScopes(payload),
+    },
+  };
+}
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly tokenSignal = signal<string | null>(null);
+  private readonly claimsSignal = signal<JwtClaims | null>(null);
+
+  readonly token = this.tokenSignal.asReadonly();
+  readonly claims = this.claimsSignal.asReadonly();
+  readonly subject = computed(() => this.claimsSignal()?.sub ?? null);
+  readonly scopes = computed(() => this.claimsSignal()?.scopes ?? []);
+  readonly hasApproveScope = computed(() => this.scopes().includes('vetogate:approve'));
+  readonly isAuthenticated = computed(() => {
+    const currentClaims = this.claimsSignal();
+    return currentClaims !== null && currentClaims.exp * 1000 > Date.now();
+  });
+
+  constructor() {
+    this.restoreFromSessionStorage();
+  }
+
+  setToken(rawToken: string): TokenValidationResult {
+    const token = rawToken.trim();
+    const validation = parseAndValidateJwt(token);
+    if (!validation.ok) {
+      return validation;
+    }
+
+    this.writeStorage(token);
+    this.tokenSignal.set(token);
+    this.claimsSignal.set(validation.claims);
+    return validation;
+  }
+
+  getValidToken(): string | null {
+    const currentToken = this.tokenSignal();
+    const currentClaims = this.claimsSignal();
+    if (currentToken === null || currentClaims === null) {
+      return null;
+    }
+    if (currentClaims.exp * 1000 <= Date.now()) {
+      this.logout();
+      return null;
+    }
+    return currentToken;
+  }
+
+  logout(): void {
+    this.clearStorage();
+    this.tokenSignal.set(null);
+    this.claimsSignal.set(null);
+  }
+
+  private restoreFromSessionStorage(): void {
+    const stored = this.readStorage();
+    if (stored === null) {
+      return;
+    }
+    const validation = parseAndValidateJwt(stored);
+    if (!validation.ok) {
+      this.clearStorage();
+      return;
+    }
+    this.tokenSignal.set(stored);
+    this.claimsSignal.set(validation.claims);
+  }
+
+  private readStorage(): string | null {
+    try {
+      return globalThis.sessionStorage?.getItem(STORAGE_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeStorage(value: string): void {
+    try {
+      globalThis.sessionStorage?.setItem(STORAGE_KEY, value);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
+  }
+
+  private clearStorage(): void {
+    try {
+      globalThis.sessionStorage?.removeItem(STORAGE_KEY);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
+  }
+}

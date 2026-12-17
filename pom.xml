@@ -21,6 +21,7 @@
     <modules>
         <module>vetogate-fake-payments</module>
         <module>vetogate-fake-db</module>
+        <module>vetogate-ui</module>
         <module>vetogate-gateway</module>
         <module>vetogate-demo-agent</module>
     </modules>

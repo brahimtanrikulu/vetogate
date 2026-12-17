@@ -1,0 +1,98 @@
+<section class="login-container">
+  <header class="login-hero">
+    <h1 class="login-hero__title">Oturum açın</h1>
+    <p class="login-hero__subtitle">
+      Yüksek riskli MCP araç çağrılarını incelemek ve onaylamak için kimliğinizi doğrulayın.
+    </p>
+  </header>
+
+  @if (devLogin()) {
+    <article class="glass-card login-card" aria-labelledby="dev-login-heading">
+      <div class="login-card__header">
+        <h2 id="dev-login-heading" class="login-card__title">Geliştirici girişi</h2>
+        <span class="dev-pill">Yerel geliştirme</span>
+      </div>
+
+      <div class="alert alert--warning" role="note">
+        <strong>Dikkat:</strong> Bu yöntem yalnız yerel geliştirme ortamı içindir; üretimde
+        kullanılmaz.
+      </div>
+
+      <form class="login-form" (submit)="onDevLoginSubmit($event)" novalidate>
+        <div class="form-field">
+          <label class="field-label" for="dev-subject">Kullanıcı adı</label>
+          <input
+            id="dev-subject"
+            type="text"
+            class="field-input"
+            autocomplete="username"
+            placeholder="örn. mehmet"
+            [value]="devSubject()"
+            [disabled]="devSubmitting()"
+            (input)="onDevSubjectInput($event)"
+            required
+          />
+        </div>
+
+        @if (devError(); as errorText) {
+          <div class="alert alert--error" role="alert" aria-live="polite">
+            {{ errorText }}
+          </div>
+        }
+
+        <button
+          type="submit"
+          class="btn btn--primary login-form__submit"
+          [disabled]="devSubmitting() || devSubject().trim().length === 0"
+        >
+          @if (devSubmitting()) {
+            Giriş yapılıyor…
+          } @else {
+            Giriş yap
+          }
+        </button>
+      </form>
+    </article>
+  }
+
+  <article class="glass-card login-card" aria-labelledby="token-login-heading">
+    <div class="login-card__header">
+      <h2 id="token-login-heading" class="login-card__title">Token ile giriş</h2>
+    </div>
+    <p class="login-card__hint">
+      Kimlik sağlayıcınızdan aldığınız ve <code class="mono">vetogate:approve</code> yetkisine
+      sahip JWT değerini yapıştırın. İmza doğrulaması gateway tarafından yapılır.
+    </p>
+
+    <form class="login-form" (submit)="onTokenSubmit($event)" novalidate>
+      <div class="form-field">
+        <label class="field-label" for="jwt-token">JWT erişim tokenı</label>
+        <textarea
+          id="jwt-token"
+          class="field-textarea mono"
+          rows="4"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="eyJhbGciOi..."
+          [value]="rawToken()"
+          (input)="onTokenInput($event)"
+          required
+        ></textarea>
+      </div>
+
+      @if (tokenError(); as errorText) {
+        <div class="alert alert--error" role="alert" aria-live="polite">
+          {{ errorText }}
+        </div>
+      }
+
+      <button
+        type="submit"
+        class="btn btn--primary login-form__submit"
+        [disabled]="rawToken().trim().length === 0"
+      >
+        Token ile giriş yap
+      </button>
+    </form>
+  </article>
+</section>

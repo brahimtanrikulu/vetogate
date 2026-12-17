@@ -10,6 +10,7 @@ import java.util.Map;
 
 import dev.vetogate.gateway.approval.ApprovalProperties;
 import dev.vetogate.gateway.config.RequiredSettings;
+import dev.vetogate.gateway.security.AgentIdentityProperties;
 import dev.vetogate.gateway.upstream.UpstreamProperties;
 import dev.vetogate.gateway.upstream.UpstreamProperties.Upstream;
 import org.junit.jupiter.api.Test;
@@ -82,5 +83,37 @@ class ConfigValidationTest {
                 Duration.ofMinutes(15), Duration.ofSeconds(60), Duration.ofSeconds(30),
                 "http://localhost:8080/approvals", null, null))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void devLoginWithoutSecretIsRejected() {
+        MockEnvironment missingSecret = new MockEnvironment()
+                .withProperty("spring.ai.mcp.server.modern.request-state-secret", "x".repeat(32))
+                .withProperty("vetogate.security.dev-login", "true");
+
+        assertThatThrownBy(() -> new RequiredSettings(missingSecret))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("dev-hmac-secret");
+
+        MockEnvironment blankSecret = new MockEnvironment()
+                .withProperty("spring.ai.mcp.server.modern.request-state-secret", "x".repeat(32))
+                .withProperty("vetogate.security.dev-login", "true")
+                .withProperty("vetogate.security.dev-hmac-secret", "   ");
+
+        assertThatThrownBy(() -> new RequiredSettings(blankSecret))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("dev-hmac-secret");
+
+        assertThatThrownBy(() -> new AgentIdentityProperties(
+                new AgentIdentityProperties.Claims("sub", "on_behalf_of", "sid"), null, "vetogate", true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("dev-hmac-secret");
+
+        MockEnvironment valid = new MockEnvironment()
+                .withProperty("spring.ai.mcp.server.modern.request-state-secret", "x".repeat(32))
+                .withProperty("vetogate.security.dev-login", "true")
+                .withProperty("vetogate.security.dev-hmac-secret", "y".repeat(32));
+
+        assertThatCode(() -> new RequiredSettings(valid)).doesNotThrowAnyException();
     }
 }

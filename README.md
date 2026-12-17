@@ -56,7 +56,7 @@ Cursor, Python ajanı) kullanılırsa bu koruma ortadan kalkar. Vetogate ajanın
 | 🪪 | Ajan ve kullanıcı kimliği (JWT), oturum ve korelasyon kimliği; token'sız istek 401 | ✅ Faz 1 |
 | 📏 | YAML politikalar, parametreye göre risk (`amount > 1000 → YÜKSEK`), SSRF allowlist | ✅ Faz 2 |
 | 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | ✅ Faz 2 |
-| 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | ✅ Faz 3a (API) · 🚧 3b (ekran) |
+| 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | ✅ Faz 3 (API + ekran) |
 | ⚡ | Bütçe, hız limiti, döngü kesici | Faz 4 |
 | 📜 | SHA-256 hash zincirli audit + `verify` | Faz 5 |
 | 🎬 | `docker compose up` ile tek komutta demo | Faz 6 |
@@ -93,8 +93,12 @@ Elle çalıştırma (bir kez `install`, sonra üç terminal):
 #    Postgres'i Docker'da (compose.yaml), sahte veritabanını alt süreç olarak başlatır.
 ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
 
-# 3) Örnek ajan: 401'i gösterir, kataloğu listeler, iki upstream'den araç çağırır
+# 3) Örnek ajan: 401'i gösterir, kataloğu listeler, araç çağırır, sonra onaya düşen
+#    bir iade ister ve onay gelene kadar bekler (en çok 5 dk)
 ./mvnw -pl vetogate-demo-agent spring-boot:run
+
+# 4) Ajanın yazdığı linki tarayıcıda açın: http://localhost:8080/approvals/<id>
+#    "Geliştirici girişi"nde mehmet yazıp onaylayın. ayse kendi isteğini onaylayamaz.
 ```
 
 Beklenen çıktı:
@@ -111,6 +115,10 @@ Beklenen çıktı:
 4) Çağrılar
    db.read_customer {customerId=C-1} -> C-1: Demo Müşteri Bir, segment: bireysel
    payments.get_balance {accountId=ACC-1} -> ACC-1 bakiye: 1500.00
+5) İnsan onayı senaryosu
+   Onaya düşecek iade deneniyor (≈30 sn bekleme)…
+   Onay bekleniyor: http://localhost:8080/approvals/33e368f7-…
+   Onaylandı, sonuç: İade yapıldı: ACC-1 1500.0 (refund 2ab70c91-…)
 ```
 
 `dev` profili herkese açık sabit anahtarlar kullanır, yalnız yerel geliştirme içindir.
@@ -146,7 +154,17 @@ rules:
 
 **İnsan onayı nasıl işler?** HIGH riskli çağrı (ör. 1000 üzeri iade) önce Postgres'e
 `PENDING` yazılır; gateway kısa süre (varsayılan 30 sn) bekler. Karar gelmezse ajana
-`approval_id` döner, ajan `gateway.check_approval` ile sorar. Onaycı:
+`approval_id` döner, ajan `gateway.check_approval` ile sorar. Onaycı kararı
+**onay ekranından** (`/approvals/`) ya da REST API'den verir:
+
+<p>
+<img src="docs/faz3/img/onay-listesi.png" alt="Onay listesi" width="520">
+<img src="docs/faz3/img/gorevler-ayriligi.png" alt="Kendi isteğini onaylama reddi" width="190">
+</p>
+
+Ekran parametreleri yalnız metin olarak gösterir. Görünmez ve yön değiştiren Unicode
+karakterleri görünür yapar ve uyarır, çünkü prompt injection'a uğramış bir ajan onaycıyı
+bu karakterlerle yanıltmaya çalışabilir.
 
 ```bash
 # Bekleyenler (token'da scope: vetogate:approve olmalı)
@@ -178,9 +196,11 @@ vetogate-gateway/          Gateway (asıl ürün)
   catalog/                 Tek çağrı noktası, birleşik katalog, schema pinning
   policy/                  YAML policy yükleyici ve karar motoru
   approval/                Onay durum makinesi, REST API, webhook (Postgres)
+  ui/                      Onay ekranını sunma, geliştirici girişi
   security/                JWT doğrulama, ajan/kullanıcı/oturum kimliği
   upstream/                Arkadaki MCP sunucularına HTTP ve stdio bağlantıları
   web/                     Korelasyon kimliği
+vetogate-ui/               Onay ekranı (Angular 22), gateway jar'ına gömülür
 vetogate-fake-payments/    Sahte ödeme MCP sunucusu (HTTP)
 vetogate-fake-db/          Sahte müşteri veritabanı MCP sunucusu (HTTP ya da stdio)
 vetogate-demo-agent/       Örnek ajan
@@ -195,7 +215,7 @@ docs/
 
 ## Durum
 
-🚧 **Erken geliştirme.** Faz 0, 1, 2 ve 3a tamamlandı: kimlik doğrulamalı tek katalog, YAML
-policy, schema pinning ve Postgres'te kalıcı insan onayı akışı (API) çalışıyor. Sırada onay
-ekranı (Angular, Faz 3b) var.
+🚧 **Erken geliştirme.** Faz 0–3 tamamlandı: kimlik doğrulamalı tek katalog, YAML policy,
+schema pinning, Postgres'te kalıcı insan onayı akışı ve onay ekranı çalışıyor. Sırada
+bütçe, hız limiti ve döngü kesici (Redis, Faz 4) var.
 Henüz üretimde kullanılmaya uygun değil.
