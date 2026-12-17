@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { ApprovalStatus } from '../../core/models';
 
 const STATUS_LABELS: Record<ApprovalStatus, string> = {
-  PENDING: 'Bekliyor',
-  APPROVED: 'Onaylandı',
-  REJECTED: 'Reddedildi',
-  EXPIRED: 'Süresi doldu',
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  EXPIRED: 'Expired',
 };
 
 @Component({

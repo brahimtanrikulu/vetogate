@@ -11,8 +11,9 @@ export class ApprovalApi {
     return this.http.get<UiConfig>('/api/ui/config');
   }
 
-  requestDevToken(subject: string): Observable<DevTokenResponse> {
-    return this.http.post<DevTokenResponse>('/api/dev/token', { subject });
+  requestDevToken(subject: string, admin = false): Observable<DevTokenResponse> {
+    const body = admin ? { subject, admin: true } : { subject };
+    return this.http.post<DevTokenResponse>('/api/dev/token', body);
   }
 
   list(status?: ApprovalStatus | null): Observable<readonly Approval[]> {

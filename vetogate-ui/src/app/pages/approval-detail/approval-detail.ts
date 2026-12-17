@@ -20,14 +20,14 @@ import { ParsedApiError, parseApiError } from '../../core/problem';
 import { Countdown } from '../../shared/countdown/countdown';
 import { formatJsonSafely, revealInvisible } from '../../shared/reveal-invisible';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
-import { formatDateTimeTr, isUuid } from '../../shared/time';
+import { formatDateTime, isUuid } from '../../shared/time';
 
 type DecisionAction = 'approve' | 'reject';
 
 const EXECUTION_LABELS: Record<ExecutionState, string> = {
-  NOT_STARTED: 'Başlamadı',
-  RUNNING: 'Çalışıyor',
-  DONE: 'Tamamlandı',
+  NOT_STARTED: 'Not started',
+  RUNNING: 'Running',
+  DONE: 'Completed',
 };
 
 const POLL_INTERVAL_MS = 5000;
@@ -162,7 +162,7 @@ export class ApprovalDetailPage {
   }
 
   protected formatDateTime(iso: string | null | undefined): string {
-    return formatDateTimeTr(iso);
+    return formatDateTime(iso);
   }
 
   protected formatExecutionState(state: ExecutionState): string {
@@ -251,14 +251,14 @@ export class ApprovalDetailPage {
         this.applyApproval(updated);
         this.closeDialogInternal(false);
         this.actionSuccess.set(
-          action === 'approve' ? 'İstek başarıyla onaylandı.' : 'İstek reddedildi.',
+          action === 'approve' ? 'Request approved successfully.' : 'Request rejected.',
         );
       },
       error: (err: unknown) => {
         this.submitting.set(false);
         const parsed = parseApiError(
           err,
-          action === 'approve' ? 'Onaylama işlemi başarısız oldu.' : 'Reddetme işlemi başarısız oldu.',
+          action === 'approve' ? 'Failed to approve request.' : 'Failed to reject request.',
         );
         this.actionError.set(parsed);
         this.closeDialogInternal(true);
@@ -290,7 +290,7 @@ export class ApprovalDetailPage {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        const parsed = parseApiError(err, 'Onay kaydı yüklenemedi.');
+        const parsed = parseApiError(err, 'Failed to load approval record.');
         if (!silent) {
           this.loadError.set(parsed);
         } else if (parsed.isNotFound) {

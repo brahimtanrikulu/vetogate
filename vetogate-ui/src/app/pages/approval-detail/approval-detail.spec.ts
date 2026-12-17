@@ -54,7 +54,7 @@ describe('ApprovalDetailPage', () => {
     vi.useRealTimers();
   });
 
-  it('shows Onayla and Reddet buttons for a PENDING record', () => {
+  it('shows Approve and Reject buttons for a PENDING record', () => {
     const fixture = TestBed.createComponent(ApprovalDetailPage);
     fixture.componentRef.setInput('id', VALID_ID);
     fixture.detectChanges();
@@ -66,8 +66,8 @@ describe('ApprovalDetailPage', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
     ).map((btn) => btn.textContent?.trim());
 
-    expect(buttons).toContain('Onayla');
-    expect(buttons).toContain('Reddet');
+    expect(buttons).toContain('Approve');
+    expect(buttons).toContain('Reject');
 
     fixture.destroy();
   });
@@ -82,7 +82,7 @@ describe('ApprovalDetailPage', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const rejectTrigger = Array.from(host.querySelectorAll('button')).find(
-      (btn) => btn.textContent?.trim() === 'Reddet',
+      (btn) => btn.textContent?.trim() === 'Reject',
     );
     expect(rejectTrigger).toBeTruthy();
     rejectTrigger!.click();
@@ -98,7 +98,7 @@ describe('ApprovalDetailPage', () => {
     fixture.detectChanges();
     expect(submitBtn.disabled).toBe(true);
 
-    textarea.value = 'Müşteri onayı eksik';
+    textarea.value = 'Customer approval missing';
     textarea.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(submitBtn.disabled).toBe(false);
@@ -108,19 +108,19 @@ describe('ApprovalDetailPage', () => {
 
     const rejectReq = httpMock.expectOne(`/api/approvals/${VALID_ID}/reject`);
     expect(rejectReq.request.method).toBe('POST');
-    expect(rejectReq.request.body).toEqual({ reason: 'Müşteri onayı eksik' });
+    expect(rejectReq.request.body).toEqual({ reason: 'Customer approval missing' });
     rejectReq.flush(
       makeApproval({
         status: 'REJECTED',
         decidedBy: 'mehmet',
         decidedAt: '2026-12-18T10:01:00Z',
-        decisionReason: 'Müşteri onayı eksik',
+        decisionReason: 'Customer approval missing',
       }),
     );
     fixture.detectChanges();
 
-    expect(host.textContent).toContain('Reddedildi');
-    expect(host.textContent).toContain('Müşteri onayı eksik');
+    expect(host.textContent).toContain('Rejected');
+    expect(host.textContent).toContain('Customer approval missing');
 
     fixture.destroy();
   });
@@ -135,7 +135,7 @@ describe('ApprovalDetailPage', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const approveTrigger = Array.from(host.querySelectorAll('button')).find(
-      (btn) => btn.textContent?.trim() === 'Onayla',
+      (btn) => btn.textContent?.trim() === 'Approve',
     );
     approveTrigger!.click();
     fixture.detectChanges();
@@ -155,13 +155,13 @@ describe('ApprovalDetailPage', () => {
     );
     fixture.detectChanges();
 
-    expect(host.textContent).toContain('Kendi isteğinizi onaylayamazsınız');
+    expect(host.textContent).toContain('You cannot approve your own request');
     expect(host.textContent).toContain('ayse kendi adına başlatılan isteği onaylayamaz.');
 
     fixture.destroy();
   });
 
-  it('does not render Onayla or Reddet buttons for an APPROVED record', () => {
+  it('does not render Approve or Reject buttons for an APPROVED record', () => {
     const fixture = TestBed.createComponent(ApprovalDetailPage);
     fixture.componentRef.setInput('id', VALID_ID);
     fixture.detectChanges();
@@ -173,7 +173,7 @@ describe('ApprovalDetailPage', () => {
         decidedAt: '2026-12-18T09:58:00Z',
         execution: 'DONE',
         executedAt: '2026-12-18T09:58:02Z',
-        result: { content: [{ type: 'text', text: 'İade tamamlandı' }], isError: false },
+        result: { content: [{ type: 'text', text: 'Refund completed' }], isError: false },
       }),
     );
     fixture.detectChanges();
@@ -182,8 +182,8 @@ describe('ApprovalDetailPage', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
     ).map((btn) => btn.textContent?.trim());
 
-    expect(buttons).not.toContain('Onayla');
-    expect(buttons).not.toContain('Reddet');
+    expect(buttons).not.toContain('Approve');
+    expect(buttons).not.toContain('Reject');
 
     fixture.destroy();
   });
@@ -215,14 +215,14 @@ describe('ApprovalDetailPage', () => {
 
     httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(
       makeApproval({
-        arguments: { target: 'hesap\u202E123' },
+        arguments: { target: 'account\u202E123' },
       }),
     );
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain(
-      'Parametrelerde görünmez/yön değiştiren karakter var — dikkatli inceleyin.',
+      'Arguments contain invisible or directional control characters — review carefully.',
     );
     expect(host.querySelector('pre')?.textContent).toContain('\\u202E');
 
@@ -235,7 +235,7 @@ describe('ApprovalDetailPage', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Geçersiz onay kimliği');
+    expect(host.textContent).toContain('Invalid approval ID');
     httpMock.expectNone('/api/approvals/not-a-uuid');
 
     fixture.destroy();

@@ -1,22 +1,22 @@
 <section class="detail-page">
-  <nav class="detail-nav" aria-label="Gezinme">
+  <nav class="detail-nav" aria-label="Navigation">
     <a class="back-link" routerLink="/">
       <span aria-hidden="true">←</span>
-      <span>Onay listesi</span>
+      <span>Approvals list</span>
     </a>
   </nav>
 
   @if (invalidId()) {
     <article class="glass-card state-card" role="alert">
-      <h1 class="state-card__title">Geçersiz onay kimliği</h1>
+      <h1 class="state-card__title">Invalid approval ID</h1>
       <p class="state-card__detail">
-        İstenen adres geçerli bir onay UUID biçimine sahip değil.
+        The requested URL does not contain a valid approval UUID.
       </p>
-      <a class="btn btn--primary state-card__action" routerLink="/">Listeye dön</a>
+      <a class="btn btn--primary state-card__action" routerLink="/">Back to list</a>
     </article>
   } @else if (loading() && !approval()) {
     <div class="glass-card state-card" role="status" aria-live="polite">
-      <p class="state-card__title">Onay kaydı yükleniyor…</p>
+      <p class="state-card__title">Loading approval record…</p>
     </div>
   } @else if (loadError(); as err) {
     <article class="glass-card state-card" role="alert">
@@ -25,24 +25,24 @@
       <div class="state-card__actions">
         @if (!err.isNotFound) {
           <button type="button" class="btn btn--primary" (click)="retryLoad()">
-            Tekrar dene
+            Retry
           </button>
         }
-        <a class="btn btn--ghost" routerLink="/">Listeye dön</a>
+        <a class="btn btn--ghost" routerLink="/">Back to list</a>
       </div>
     </article>
   } @else if (approval(); as item) {
     <header class="glass-card hero-card">
       <div class="hero-card__top">
         <div class="hero-card__title-group">
-          <p class="hero-card__eyebrow">Araç Çağrısı</p>
+          <p class="hero-card__eyebrow">Tool Call</p>
           <h1 class="hero-card__tool mono">{{ item.tool }}</h1>
         </div>
         <div class="hero-card__status">
           <app-status-badge [status]="item.status" />
           @if (item.status === 'PENDING') {
             <span class="hero-card__countdown">
-              <span class="hero-card__countdown-label">Kalan süre:</span>
+              <span class="hero-card__countdown-label">Time remaining:</span>
               <app-countdown
                 [expiresAt]="item.expiresAt"
                 (expiredChange)="onCountdownExpired($event)"
@@ -60,7 +60,7 @@
             [disabled]="submitting()"
             (click)="openSheet('approve', $event)"
           >
-            Onayla
+            Approve
           </button>
           <button
             type="button"
@@ -68,7 +68,7 @@
             [disabled]="submitting()"
             (click)="openSheet('reject', $event)"
           >
-            Reddet
+            Reject
           </button>
         </div>
       }
@@ -89,22 +89,22 @@
 
     <div class="detail-grid">
       <article class="glass-card section-card" aria-labelledby="section-request">
-        <h2 id="section-request" class="section-card__title">İstek</h2>
+        <h2 id="section-request" class="section-card__title">Request</h2>
         <dl class="kv-list">
           <div class="kv-item">
-            <dt>Ajan</dt>
+            <dt>Agent</dt>
             <dd class="mono">{{ item.agentId }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Adına</dt>
+            <dt>On behalf of</dt>
             <dd>{{ item.onBehalfOf ?? '—' }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Oturum</dt>
+            <dt>Session</dt>
             <dd class="mono">{{ item.sessionId }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Korelasyon kimliği</dt>
+            <dt>Correlation ID</dt>
             <dd class="mono">{{ item.correlationId }}</dd>
           </div>
           <div class="kv-item">
@@ -112,33 +112,33 @@
             <dd class="mono">{{ item.upstream }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Upstream aracı</dt>
+            <dt>Upstream tool</dt>
             <dd class="mono">{{ item.upstreamTool }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Oluşturulma</dt>
+            <dt>Created</dt>
             <dd>{{ formatDateTime(item.createdAt) }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Son geçerlilik</dt>
+            <dt>Expires</dt>
             <dd>{{ formatDateTime(item.expiresAt) }}</dd>
           </div>
         </dl>
       </article>
 
       <article class="glass-card section-card" aria-labelledby="section-policy">
-        <h2 id="section-policy" class="section-card__title">Politika</h2>
+        <h2 id="section-policy" class="section-card__title">Policy</h2>
         <dl class="kv-list">
           <div class="kv-item">
-            <dt>Kural</dt>
+            <dt>Rule</dt>
             <dd class="mono">{{ item.ruleId ?? '—' }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Politika sürümü</dt>
+            <dt>Policy version</dt>
             <dd class="mono">{{ item.policyVersion }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Kayıt sürümü</dt>
+            <dt>Record version</dt>
             <dd class="mono">{{ item.version }}</dd>
           </div>
         </dl>
@@ -146,12 +146,12 @@
     </div>
 
     <article class="glass-card section-card" aria-labelledby="section-arguments">
-      <h2 id="section-arguments" class="section-card__title">Parametreler</h2>
+      <h2 id="section-arguments" class="section-card__title">Arguments</h2>
 
       @if (argumentsView().found) {
         <div class="alert alert--error" role="alert">
-          <span class="alert__title">Güvenlik uyarısı</span>
-          <span>Parametrelerde görünmez/yön değiştiren karakter var — dikkatli inceleyin.</span>
+          <span class="alert__title">Security warning</span>
+          <span>Arguments contain invisible or directional control characters — review carefully.</span>
         </div>
       }
 
@@ -160,36 +160,36 @@
 
     <div class="detail-grid">
       <article class="glass-card section-card" aria-labelledby="section-decision">
-        <h2 id="section-decision" class="section-card__title">Karar</h2>
+        <h2 id="section-decision" class="section-card__title">Decision</h2>
         @if (item.decidedAt || item.decidedBy || item.decisionReason) {
           <dl class="kv-list">
             <div class="kv-item">
-              <dt>Karar veren</dt>
+              <dt>Decided by</dt>
               <dd>{{ item.decidedBy ?? '—' }}</dd>
             </div>
             <div class="kv-item">
-              <dt>Karar zamanı</dt>
+              <dt>Decided at</dt>
               <dd>{{ formatDateTime(item.decidedAt) }}</dd>
             </div>
             <div class="kv-item">
-              <dt>Gerekçe</dt>
+              <dt>Reason</dt>
               <dd class="kv-value--wrap">{{ item.decisionReason ?? '—' }}</dd>
             </div>
           </dl>
         } @else {
-          <p class="section-card__empty">Henüz karar verilmedi.</p>
+          <p class="section-card__empty">No decision recorded yet.</p>
         }
       </article>
 
       <article class="glass-card section-card" aria-labelledby="section-execution">
-        <h2 id="section-execution" class="section-card__title">Yürütme</h2>
+        <h2 id="section-execution" class="section-card__title">Execution</h2>
         <dl class="kv-list">
           <div class="kv-item">
-            <dt>Yürütme durumu</dt>
+            <dt>Execution state</dt>
             <dd>{{ formatExecutionState(item.execution) }}</dd>
           </div>
           <div class="kv-item">
-            <dt>Yürütme zamanı</dt>
+            <dt>Executed at</dt>
             <dd>{{ formatDateTime(item.executedAt) }}</dd>
           </div>
         </dl>
@@ -197,9 +197,9 @@
         @if (item.result; as execResult) {
           <div class="result-box" [class.result-box--error]="execResult.isError === true">
             <div class="result-box__header">
-              <span class="result-box__title">Sonuç</span>
+              <span class="result-box__title">Result</span>
               @if (execResult.isError === true) {
-                <span class="result-error-pill">Hata</span>
+                <span class="result-error-pill">Error</span>
               }
             </div>
 
@@ -209,7 +209,7 @@
 
             @if (structuredResultView(); as structured) {
               <div class="result-box__structured">
-                <p class="result-box__subtitle">Yapılandırılmış sonuç</p>
+                <p class="result-box__subtitle">Structured result</p>
                 <pre class="code-block code-block--compact"><code>{{ structured.text }}</code></pre>
               </div>
             }
@@ -233,16 +233,16 @@
       <header class="decision-sheet__header">
         <h2 id="decision-sheet-title" class="decision-sheet__title">
           @if (action === 'approve') {
-            İsteği onayla
+            Approve request
           } @else {
-            İsteği reddet
+            Reject request
           }
         </h2>
         <p class="decision-sheet__subtitle">
           @if (action === 'approve') {
-            Onaylandığında ajan araç çağrısını yalnızca bu kayıttaki parametrelerle çalıştırabilir.
+            Once approved, the agent may execute the tool call only with the parameters shown in this record.
           } @else {
-            Reddedilen araç çağrısı upstream sunucusuna iletilmez. Lütfen gerekçe belirtin.
+            A rejected tool call will not be forwarded to the upstream server. Please provide a reason.
           }
         </p>
       </header>
@@ -250,9 +250,9 @@
       <div class="form-field">
         <label class="field-label" for="decision-reason">
           @if (action === 'approve') {
-            Gerekçe (isteğe bağlı)
+            Reason (optional)
           } @else {
-            Ret gerekçesi (zorunlu)
+            Rejection reason (required)
           }
         </label>
         <textarea
@@ -262,8 +262,8 @@
           rows="3"
           [attr.placeholder]="
             action === 'approve'
-              ? 'İsteğe bağlı onay notu ekleyin'
-              : 'Reddetme nedenini yazın'
+              ? 'Add an optional approval note'
+              : 'Enter the reason for rejection'
           "
           [required]="action === 'reject'"
           [value]="reason()"
@@ -279,7 +279,7 @@
           [disabled]="submitting()"
           (click)="closeDialog()"
         >
-          Vazgeç
+          Cancel
         </button>
         <button
           type="submit"
@@ -289,11 +289,11 @@
           [disabled]="isSubmitDisabled()"
         >
           @if (submitting()) {
-            Gönderiliyor…
+            Submitting…
           } @else if (action === 'approve') {
-            Onayı gönder
+            Confirm approval
           } @else {
-            Reddi gönder
+            Confirm rejection
           }
         </button>
       </footer>

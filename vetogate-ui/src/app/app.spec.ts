@@ -12,13 +12,13 @@ function encodeBase64Url(input: string): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function makeValidJwt(sub: string): string {
+function makeValidJwt(sub: string, scope = 'vetogate:approve'): string {
   const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = encodeBase64Url(
     JSON.stringify({
       sub,
       exp: Math.floor(Date.now() / 1000) + 3600,
-      scope: 'vetogate:approve',
+      scope,
     }),
   );
   return `${header}.${payload}.sig`;
@@ -37,12 +37,12 @@ describe('App', () => {
     sessionStorage.clear();
   });
 
-  it('renders the Vetogate Onay header', () => {
+  it('renders the Vetogate Approvals header', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Vetogate Onay');
+    expect(host.textContent).toContain('Vetogate Approvals');
     expect(host.querySelector('button')).toBeNull();
   });
 
@@ -60,11 +60,30 @@ describe('App', () => {
     expect(host.textContent).toContain('mehmet');
 
     const logoutBtn = host.querySelector('button') as HTMLButtonElement;
-    expect(logoutBtn.textContent?.trim()).toBe('Çıkış');
+    expect(logoutBtn.textContent?.trim()).toBe('Sign out');
     logoutBtn.click();
     fixture.detectChanges();
 
     expect(auth.isAuthenticated()).toBe(false);
     expect(navigateSpy).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('shows the Audit tab only when the user has the vetogate:audit scope', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve'));
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const getTabLabels = (): string[] =>
+      Array.from(host.querySelectorAll('nav a')).map((el) => el.textContent?.trim() ?? '');
+
+    expect(getTabLabels()).toEqual(['Approvals']);
+
+    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve vetogate:audit'));
+    fixture.detectChanges();
+
+    expect(getTabLabels()).toEqual(['Approvals', 'Audit']);
   });
 });

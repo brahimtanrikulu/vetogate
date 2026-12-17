@@ -6,11 +6,13 @@ export interface ParsedApiError {
   readonly title: string;
   readonly detail: string;
   readonly isSeparationOfDuties: boolean;
+  readonly isForbidden: boolean;
   readonly isConflict: boolean;
   readonly isNotFound: boolean;
 }
 
-const SEPARATION_OF_DUTIES_TITLE = 'Görevler ayrılığı ihlali';
+const SEPARATION_OF_DUTIES_TITLE_TR = 'görevler ayrılığı ihlali';
+const SEPARATION_OF_DUTIES_TITLE_EN = 'separation of duties';
 
 export function extractProblemDetail(body: unknown): ProblemDetail | null {
   let candidate: unknown = body;
@@ -45,8 +47,11 @@ export function isSeparationOfDutiesProblem(
   if (status !== 403 || !problem?.title) {
     return false;
   }
-  return problem.title.toLocaleLowerCase('tr-TR').includes(
-    SEPARATION_OF_DUTIES_TITLE.toLocaleLowerCase('tr-TR'),
+  const trLower = problem.title.toLocaleLowerCase('tr-TR');
+  const enLower = problem.title.toLocaleLowerCase('en-US');
+  return (
+    trLower.includes(SEPARATION_OF_DUTIES_TITLE_TR) ||
+    enLower.includes(SEPARATION_OF_DUTIES_TITLE_EN)
   );
 }
 
@@ -54,9 +59,10 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
   if (!(error instanceof HttpErrorResponse)) {
     return {
       status: null,
-      title: 'Beklenmeyen hata',
+      title: 'Unexpected error',
       detail: fallbackMessage,
       isSeparationOfDuties: false,
+      isForbidden: false,
       isConflict: false,
       isNotFound: false,
     };
@@ -68,9 +74,10 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
   if (status === 0) {
     return {
       status: 0,
-      title: 'Bağlantı hatası',
-      detail: 'Sunucuya ulaşılamıyor. Ağ bağlantınızı kontrol edin.',
+      title: 'Connection error',
+      detail: 'Unable to reach the server. Check your network connection.',
       isSeparationOfDuties: false,
+      isForbidden: false,
       isConflict: false,
       isNotFound: false,
     };
@@ -79,9 +86,12 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
   if (isSeparationOfDutiesProblem(status, problem)) {
     return {
       status: 403,
-      title: 'Kendi isteğinizi onaylayamazsınız',
-      detail: problem?.detail ?? 'Görevler ayrılığı gereği kendi başlattığınız isteği onaylayamaz veya reddedemezsiniz.',
+      title: 'You cannot approve your own request',
+      detail:
+        problem?.detail ??
+        'Due to separation of duties, you cannot approve or reject a request initiated on your behalf.',
       isSeparationOfDuties: true,
+      isForbidden: true,
       isConflict: false,
       isNotFound: false,
     };
@@ -90,9 +100,10 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
   if (status === 403) {
     return {
       status: 403,
-      title: problem?.title ?? 'Yetkisiz işlem',
-      detail: problem?.detail ?? 'Bu işlem için vetogate:approve yetkisi gereklidir.',
+      title: problem?.title ?? 'Access denied',
+      detail: problem?.detail ?? 'You do not have permission for this action.',
       isSeparationOfDuties: false,
+      isForbidden: true,
       isConflict: false,
       isNotFound: false,
     };
@@ -101,9 +112,10 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
   if (status === 404) {
     return {
       status: 404,
-      title: 'Onay kaydı bulunamadı',
-      detail: problem?.detail ?? 'Onay kaydı bulunamadı veya erişiminiz yok.',
+      title: problem?.title ?? 'Record not found',
+      detail: problem?.detail ?? 'The requested record was not found or you do not have access.',
       isSeparationOfDuties: false,
+      isForbidden: false,
       isConflict: false,
       isNotFound: true,
     };
@@ -112,9 +124,12 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
   if (status === 409) {
     return {
       status: 409,
-      title: problem?.title ?? 'Onay durumu değişti',
-      detail: problem?.detail ?? 'Bu kayıt artık beklemede değil; başka bir kişi karar vermiş veya süresi dolmuş olabilir.',
+      title: problem?.title ?? 'Approval status changed',
+      detail:
+        problem?.detail ??
+        'This record is no longer pending; someone else may have decided or it may have expired.',
       isSeparationOfDuties: false,
+      isForbidden: false,
       isConflict: true,
       isNotFound: false,
     };
@@ -122,9 +137,10 @@ export function parseApiError(error: unknown, fallbackMessage: string): ParsedAp
 
   return {
     status,
-    title: problem?.title ?? 'İşlem başarısız',
+    title: problem?.title ?? 'Request failed',
     detail: problem?.detail ?? fallbackMessage,
     isSeparationOfDuties: false,
+    isForbidden: false,
     isConflict: false,
     isNotFound: false,
   };

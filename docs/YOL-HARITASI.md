@@ -58,6 +58,7 @@ Yapılacaklar:
   - ADR-003: Oturum tanımı (protokolde oturum kalmadı).
   - ADR-004: Neden Postgres + Redis.
   - ADR-005: Bütçe sayaçları ve döngü kesici (Faz 4).
+  - ADR-006: Hash-chained audit log (Phase 5).
 
 **Bitti:**
 - Spike tek bir `tools/call` isteğini uçtan uca iletiyor ve bunu bir test kanıtlıyor.
@@ -163,7 +164,12 @@ Yapılacaklar:
 - Döngü senaryosu N'inci çağrıda durduruluyor.
 - Redis kapalıyken çağrılar reddediliyor.
 
-## Faz 5 — Hash zincirli audit
+## Faz 5 — Hash zincirli audit ✅
+
+**18 December 2026:** append-only `audit_events` chain (advisory-lock single writer, `VGA1`
+length-prefixed hash), verify API, independent CLI verifier, checkpoints, Angular audit screen.
+Both "done" criteria are proven by tests. Decisions: [ADR-006](adr/ADR-006-hash-chained-audit.md).
+Details: [faz5/result.md](faz5/result.md).
 
 Yapılacaklar:
 - Her kayıt şunları içerir:

@@ -1,7 +1,7 @@
 <div class="app-shell">
   <header class="topbar">
     <div class="topbar__inner">
-      <a class="brand" routerLink="/" aria-label="Vetogate Onay ana sayfa">
+      <a class="brand" routerLink="/" aria-label="Vetogate Approvals home">
         <span class="brand__mark" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <path
@@ -19,17 +19,38 @@
             />
           </svg>
         </span>
-        <span class="brand__title">Vetogate Onay</span>
+        <span class="brand__title">Vetogate Approvals</span>
       </a>
 
       @if (auth.isAuthenticated()) {
+        <nav class="topbar__tabs" aria-label="Primary navigation">
+          <a
+            class="topbar__tab"
+            routerLink="/"
+            [class.topbar__tab--active]="isApprovalsRoute()"
+            [attr.aria-current]="isApprovalsRoute() ? 'page' : null"
+          >
+            Approvals
+          </a>
+          @if (auth.hasAuditScope()) {
+            <a
+              class="topbar__tab"
+              routerLink="/audit"
+              [class.topbar__tab--active]="isAuditRoute()"
+              [attr.aria-current]="isAuditRoute() ? 'page' : null"
+            >
+              Audit
+            </a>
+          }
+        </nav>
+
         <div class="topbar__account">
-          <span class="user-pill" title="Oturum açan kullanıcı">
+          <span class="user-pill" title="Signed-in user">
             <span class="user-pill__dot" aria-hidden="true"></span>
             <span class="user-pill__name">{{ auth.subject() }}</span>
           </span>
           <button type="button" class="btn btn--ghost topbar__logout" (click)="onLogout()">
-            Çıkış
+            Sign out
           </button>
         </div>
       }

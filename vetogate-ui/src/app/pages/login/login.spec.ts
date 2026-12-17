@@ -122,8 +122,12 @@ describe('LoginPage', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Geliştirici girişi');
-    expect(host.textContent).toContain('yalnız yerel geliştirme');
+    expect(host.textContent).toContain('Developer login');
+    expect(host.textContent).toContain('local development');
+
+    const checkbox = host.querySelector('#dev-admin') as HTMLInputElement;
+    expect(checkbox).toBeTruthy();
+    expect(checkbox.checked).toBe(false);
 
     const input = host.querySelector('#dev-subject') as HTMLInputElement;
     input.value = 'mehmet';
@@ -136,6 +140,34 @@ describe('LoginPage', () => {
 
     const devReq = httpMock.expectOne('/api/dev/token');
     expect(devReq.request.body).toEqual({ subject: 'mehmet' });
+    devReq.flush({ token: makeValidJwt(), expiresAt: '2026-12-18T11:00:00Z' });
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith('/');
+    httpMock.verify();
+  });
+
+  it('includes admin: true when the admin/auditor checkbox is checked', async () => {
+    const { fixture, httpMock, navigateSpy } = await setup('/');
+    httpMock.expectOne('/api/ui/config').flush({ devLogin: true });
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector('#dev-subject') as HTMLInputElement;
+    input.value = 'auditor';
+    input.dispatchEvent(new Event('input'));
+
+    const checkbox = host.querySelector('#dev-admin') as HTMLInputElement;
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const form = input.closest('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    const devReq = httpMock.expectOne('/api/dev/token');
+    expect(devReq.request.body).toEqual({ subject: 'auditor', admin: true });
     devReq.flush({ token: makeValidJwt(), expiresAt: '2026-12-18T11:00:00Z' });
     fixture.detectChanges();
 

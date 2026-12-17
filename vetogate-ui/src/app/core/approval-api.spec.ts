@@ -43,10 +43,10 @@ describe('ApprovalApi', () => {
   it('sends approve with optional reason and reject with required reason', () => {
     const id = '550e8400-e29b-41d4-a716-446655440000';
 
-    api.approve(id, 'Müşteri talebi doğrulandı').subscribe();
+    api.approve(id, 'Customer request verified').subscribe();
     const approveWithReason = httpMock.expectOne(`/api/approvals/${id}/approve`);
     expect(approveWithReason.request.method).toBe('POST');
-    expect(approveWithReason.request.body).toEqual({ reason: 'Müşteri talebi doğrulandı' });
+    expect(approveWithReason.request.body).toEqual({ reason: 'Customer request verified' });
     approveWithReason.flush({});
 
     api.approve(id, '   ').subscribe();
@@ -54,14 +54,14 @@ describe('ApprovalApi', () => {
     expect(approveWithoutReason.request.body).toEqual({});
     approveWithoutReason.flush({});
 
-    api.reject(id, '  Riskli işlem  ').subscribe();
+    api.reject(id, '  High-risk operation  ').subscribe();
     const rejectReq = httpMock.expectOne(`/api/approvals/${id}/reject`);
     expect(rejectReq.request.method).toBe('POST');
-    expect(rejectReq.request.body).toEqual({ reason: 'Riskli işlem' });
+    expect(rejectReq.request.body).toEqual({ reason: 'High-risk operation' });
     rejectReq.flush({});
   });
 
-  it('fetches ui config and requests dev token', () => {
+  it('fetches ui config and requests dev token with optional admin flag', () => {
     api.getUiConfig().subscribe();
     const cfgReq = httpMock.expectOne('/api/ui/config');
     expect(cfgReq.request.method).toBe('GET');
@@ -72,5 +72,11 @@ describe('ApprovalApi', () => {
     expect(tokenReq.request.method).toBe('POST');
     expect(tokenReq.request.body).toEqual({ subject: 'mehmet' });
     tokenReq.flush({ token: 'a.b.c', expiresAt: '2026-12-18T11:00:00Z' });
+
+    api.requestDevToken('mehmet', true).subscribe();
+    const adminTokenReq = httpMock.expectOne('/api/dev/token');
+    expect(adminTokenReq.request.method).toBe('POST');
+    expect(adminTokenReq.request.body).toEqual({ subject: 'mehmet', admin: true });
+    adminTokenReq.flush({ token: 'a.b.c', expiresAt: '2026-12-18T11:00:00Z' });
   });
 });

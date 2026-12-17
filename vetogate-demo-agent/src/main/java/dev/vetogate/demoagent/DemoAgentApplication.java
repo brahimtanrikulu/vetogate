@@ -67,6 +67,7 @@ public class DemoAgentApplication {
             @Value("${vetogate.demo.on-behalf-of}") String onBehalfOf,
             @Value("${vetogate.demo.skip-approval:false}") boolean skipApproval,
             @Value("${vetogate.demo.skip-loop:false}") boolean skipLoop,
+            @Value("${vetogate.demo.skip-audit:false}") boolean skipAudit,
             @Value("${vetogate.demo.approval-wait:5m}") Duration approvalWait,
             @Value("${vetogate.demo.call-timeout:90s}") Duration callTimeout) {
         return args -> {
@@ -101,6 +102,10 @@ public class DemoAgentApplication {
 
             if (!skipLoop) {
                 runLoopAndResetScenario(gateway, gatewayUrl, secret, agentId);
+            }
+
+            if (!skipAudit) {
+                runAuditScenario(gatewayUrl, secret);
             }
         };
     }
@@ -221,6 +226,51 @@ public class DemoAgentApplication {
         }
     }
 
+    private static void runAuditScenario(String gatewayUrl, String secret) throws Exception {
+        out.println("8) Audit chain");
+        String baseUrl = apiBaseUrl(gatewayUrl);
+        String auditToken = devAuditToken(secret, "demo-auditor", Duration.ofMinutes(5));
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            HttpRequest verifyReq = HttpRequest.newBuilder(URI.create(baseUrl + "/api/audit/verify"))
+                    .header("Authorization", "Bearer " + auditToken)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> verifyRes = http.send(verifyReq, HttpResponse.BodyHandlers.ofString());
+            if (verifyRes.statusCode() != 200) {
+                out.println("   Verify failed: HTTP " + verifyRes.statusCode());
+                return;
+            }
+            JsonNode verifyJson = JSON.readTree(verifyRes.body());
+            boolean valid = verifyJson.path("valid").booleanValue();
+            long checked = verifyJson.path("checked").asLong();
+            String lastSeq = verifyJson.path("lastSeq").isNull() ? "none" : verifyJson.path("lastSeq").asString();
+            String headHash = verifyJson.path("headHash").isNull() ? "none" : verifyJson.path("headHash").asString();
+            out.println("   Verify: valid=" + valid + ", checked=" + checked
+                    + ", lastSeq=" + lastSeq + ", headHash=" + headHash);
+
+            HttpRequest eventsReq = HttpRequest.newBuilder(URI.create(baseUrl + "/api/audit/events?limit=5"))
+                    .header("Authorization", "Bearer " + auditToken)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> eventsRes = http.send(eventsReq, HttpResponse.BodyHandlers.ofString());
+            if (eventsRes.statusCode() != 200) {
+                out.println("   Could not load recent events: HTTP " + eventsRes.statusCode());
+                return;
+            }
+            JsonNode events = JSON.readTree(eventsRes.body()).path("events");
+            out.println("   Last 5 events:");
+            for (JsonNode event : events) {
+                long seq = event.path("seq").asLong();
+                String eventType = event.path("eventType").asString("-");
+                String tool = event.path("tool").isNull() ? "-" : event.path("tool").asString("-");
+                String decision = event.path("decision").isNull() ? "-" : event.path("decision").asString("-");
+                out.println("   " + seq + " " + eventType + " " + tool + " " + decision);
+            }
+        }
+    }
+
     private static String apiBaseUrl(String gatewayUrl) {
         URI uri = URI.create(gatewayUrl);
         String path = uri.getPath();
@@ -279,6 +329,22 @@ public class DemoAgentApplication {
         try (HttpClient http = HttpClient.newHttpClient()) {
             return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         }
+    }
+
+    /** Local development audit token ({@code scope: vetogate:audit}). */
+    private static String devAuditToken(String secret, String subject, Duration ttl) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(subject)
+                .claim("scope", "vetogate:audit")
+                .audience(List.of("vetogate"))
+                .issuedAt(now)
+                .expiresAt(now.plus(ttl))
+                .build();
+        var key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        return new NimbusJwtEncoder(new ImmutableSecret<>(key))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
     }
 
     /** Yerel geliştirme yönetici token'ı ({@code scope: vetogate:admin}). */

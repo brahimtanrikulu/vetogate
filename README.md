@@ -58,7 +58,7 @@ Cursor, Python ajanı) kullanılırsa bu koruma ortadan kalkar. Vetogate ajanın
 | 🧬 | Schema pinning: aracın tanımı sessizce değişirse durdurma | ✅ Faz 2 |
 | 👤 | İnsan onayı: görevler ayrılığı, süre dolunca ret (fail-closed), restart'a dayanıklı | ✅ Faz 3 (API + ekran) |
 | ⚡ | Bütçe ve hız limiti (oturum/ajan/kullanıcı), döngü kesici, Redis kapalıyken ret | ✅ Faz 4 |
-| 📜 | SHA-256 hash zincirli audit + `verify` | Faz 5 |
+| 📜 | Hash-chained audit log, `verify` API, independent CLI verifier, checkpoints, audit screen | ✅ Phase 5 |
 | 🎬 | `docker compose up` ile tek komutta demo | Faz 6 |
 
 Ayrıntılı plan: [docs/YOL-HARITASI.md](docs/YOL-HARITASI.md)
@@ -137,6 +137,7 @@ Beklenen çıktı:
 | `spring.security.oauth2.resourceserver.jwt.issuer-uri` (ya da `jwk-set-uri`) ve `audiences` | Ajan token'larını kimlik sağlayıcınızla doğrular |
 | `VETOGATE_POLICY_LOCATION` | Policy dosyası, ör. `file:/etc/vetogate/policy.yml` |
 | `VETOGATE_DB_URL`, `VETOGATE_DB_USER`, `VETOGATE_DB_PASSWORD` | Onay kayıtları için PostgreSQL |
+| `vetogate.audit.checkpoint.file` (+ `.secret`) | Exports the audit chain head periodically (optionally HMAC-signed) so a rewritten chain is detected |
 | `VETOGATE_REDIS_HOST`, `VETOGATE_REDIS_PORT` | Bütçe sayaçları ve döngü kesici. Ulaşılamazsa çağrılar reddedilir (`vetogate.budget.on-redis-failure`) |
 
 Policy örneği (ilk eşleşen kural karar verir, eşleşme yoksa ret):
@@ -205,11 +206,13 @@ vetogate-gateway/          Gateway (asıl ürün)
   policy/                  YAML policy yükleyici ve karar motoru
   approval/                Onay durum makinesi, REST API, webhook (Postgres)
   budget/                  Bütçe sayaçları, döngü kesici, devre API'si (Redis)
+  audit/                   Hash-chained audit log, verify, checkpoints, audit API
   ui/                      Onay ekranını sunma, geliştirici girişi
   security/                JWT doğrulama, ajan/kullanıcı/oturum kimliği
   upstream/                Arkadaki MCP sunucularına HTTP ve stdio bağlantıları
   web/                     Korelasyon kimliği
-vetogate-ui/               Onay ekranı (Angular 22), gateway jar'ına gömülür
+vetogate-ui/               Approval and audit screens (Angular 22), embedded in the gateway jar
+vetogate-audit-cli/        Independent audit chain verifier (no Spring, no gateway code)
 vetogate-fake-payments/    Sahte ödeme MCP sunucusu (HTTP)
 vetogate-fake-db/          Sahte müşteri veritabanı MCP sunucusu (HTTP ya da stdio)
 vetogate-demo-agent/       Örnek ajan
@@ -219,12 +222,13 @@ docs/
   ARASTIRMA.md             Pazar ve teknik araştırma
   adr/                     Mimari karar kayıtları
   faz0/                    İsim kontrolü, sürümler, ilk deneme sonucu
-  faz1/ … faz4/            Faz sonuçları ve bilinen eksikler
+  faz1/ … faz5/            Phase results and known gaps
 ```
 
 ## Durum
 
-🚧 **Erken geliştirme.** Faz 0–4 tamamlandı: kimlik doğrulamalı tek katalog, YAML policy,
-schema pinning, Postgres'te kalıcı insan onayı akışı, onay ekranı, bütçe ve döngü kesici
-çalışıyor. Sırada hash zincirli audit (Faz 5) var.
+🚧 **Early development.** Phases 0–5 are done: authenticated unified catalog, YAML policy,
+schema pinning, durable human approval with a review screen, budgets and loop breaker, and a
+hash-chained audit log with an independent verifier. Next: translating the remaining Turkish
+code and docs to English, then Phase 6 (one-command demo, tests, docs).
 Henüz üretimde kullanılmaya uygun değil.

@@ -67,7 +67,7 @@ export function formatJsonSafely(value: unknown): RevealResult {
     }
     if (typeof current === 'object') {
       if (seen.has(current)) {
-        return '"[döngüsel]"';
+        return '"[circular]"';
       }
       seen.add(current);
       try {

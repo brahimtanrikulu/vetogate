@@ -8,24 +8,28 @@
   --color-green: #34C759;
   --color-red: #FF3B30;
   --color-orange: #FF9500;
+  --color-purple: #AF52DE;
   --color-gray: #8E8E93;
 
   --color-blue-text: #005FCC;
   --color-green-text: #1B7F37;
   --color-red-text: #C9231B;
   --color-orange-text: #B25D00;
+  --color-purple-text: #8944AB;
   --color-gray-text: #5A5A60;
 
   --color-blue-tint: rgba(0, 122, 255, 0.12);
   --color-green-tint: rgba(52, 199, 89, 0.14);
   --color-red-tint: rgba(255, 59, 48, 0.12);
   --color-orange-tint: rgba(255, 149, 0, 0.15);
+  --color-purple-tint: rgba(175, 82, 222, 0.14);
   --color-gray-tint: rgba(142, 142, 147, 0.14);
 
   --color-blue-border: rgba(0, 122, 255, 0.28);
   --color-green-border: rgba(52, 199, 89, 0.34);
   --color-red-border: rgba(255, 59, 48, 0.32);
   --color-orange-border: rgba(255, 149, 0, 0.34);
+  --color-purple-border: rgba(175, 82, 222, 0.34);
   --color-gray-border: rgba(142, 142, 147, 0.28);
 
   /* Text & surfaces */
@@ -67,24 +71,28 @@
     --color-green: #30D158;
     --color-red: #FF453A;
     --color-orange: #FF9F0A;
+    --color-purple: #BF5AF2;
     --color-gray: #8E8E93;
 
     --color-blue-text: #64B5FF;
     --color-green-text: #6AE487;
     --color-red-text: #FF7B73;
     --color-orange-text: #FFBE55;
+    --color-purple-text: #DA8FFF;
     --color-gray-text: #AEAEB2;
 
     --color-blue-tint: rgba(10, 132, 255, 0.18);
     --color-green-tint: rgba(48, 209, 88, 0.18);
     --color-red-tint: rgba(255, 69, 58, 0.18);
     --color-orange-tint: rgba(255, 159, 10, 0.18);
+    --color-purple-tint: rgba(191, 90, 242, 0.2);
     --color-gray-tint: rgba(142, 142, 147, 0.2);
 
     --color-blue-border: rgba(10, 132, 255, 0.38);
     --color-green-border: rgba(48, 209, 88, 0.36);
     --color-red-border: rgba(255, 69, 58, 0.4);
     --color-orange-border: rgba(255, 159, 10, 0.38);
+    --color-purple-border: rgba(191, 90, 242, 0.4);
     --color-gray-border: rgba(142, 142, 147, 0.34);
 
     --text-primary: #F5F5F7;
@@ -153,6 +161,7 @@ a:hover {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -243,6 +252,7 @@ textarea {
 }
 
 .field-input,
+.field-select,
 .field-textarea {
   width: 100%;
   min-height: 44px;
@@ -262,6 +272,7 @@ textarea {
 }
 
 .field-input:focus,
+.field-select:focus,
 .field-textarea:focus {
   outline: none;
   border-color: var(--color-blue);

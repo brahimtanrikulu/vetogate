@@ -90,43 +90,43 @@ function extractScopes(payload: Record<string, unknown>): readonly string[] {
 export function parseAndValidateJwt(rawToken: string, nowMs: number = Date.now()): TokenValidationResult {
   const token = rawToken.trim();
   if (token.length === 0) {
-    return { ok: false, error: 'Token boş olamaz.' };
+    return { ok: false, error: 'Token cannot be empty.' };
   }
 
   const parts = token.split('.');
   if (parts.length !== 3) {
-    return { ok: false, error: 'Geçersiz JWT biçimi. Token 3 parçadan oluşmalıdır.' };
+    return { ok: false, error: 'Invalid JWT format. A token must have 3 parts.' };
   }
 
   const [headerPart, payloadPart, signaturePart] = parts;
   if (!BASE64URL_SEGMENT.test(signaturePart)) {
-    return { ok: false, error: 'Geçersiz JWT biçimi. Base64url karakterleri bekleniyor.' };
+    return { ok: false, error: 'Invalid JWT format. Base64url characters expected.' };
   }
 
   const headerText = decodeBase64UrlToUtf8(headerPart);
   const payloadText = decodeBase64UrlToUtf8(payloadPart);
   if (headerText === null || payloadText === null) {
-    return { ok: false, error: 'Token çözümlenemedi. Geçerli bir base64url JWT girin.' };
+    return { ok: false, error: 'Could not decode token. Enter a valid base64url JWT.' };
   }
 
   const header = parseJsonObject(headerText);
   const payload = parseJsonObject(payloadText);
   if (header === null || payload === null) {
-    return { ok: false, error: 'Token içeriği geçerli bir JSON nesnesi değil.' };
+    return { ok: false, error: 'Token payload is not a valid JSON object.' };
   }
 
   const sub = payload['sub'];
   if (typeof sub !== 'string' || sub.trim().length === 0) {
-    return { ok: false, error: 'Token içinde geçerli kullanıcı bilgisi (sub) bulunamadı.' };
+    return { ok: false, error: 'Token does not contain a valid subject (sub).' };
   }
 
   const exp = payload['exp'];
   if (typeof exp !== 'number' || !Number.isFinite(exp)) {
-    return { ok: false, error: 'Token içinde geçerli son geçerlilik zamanı (exp) bulunamadı.' };
+    return { ok: false, error: 'Token does not contain a valid expiration time (exp).' };
   }
 
   if (exp * 1000 <= nowMs) {
-    return { ok: false, error: 'Token süresi dolmuş. Yeni bir token ile giriş yapın.' };
+    return { ok: false, error: 'Token has expired. Sign in with a new token.' };
   }
 
   return {
@@ -149,6 +149,7 @@ export class AuthService {
   readonly subject = computed(() => this.claimsSignal()?.sub ?? null);
   readonly scopes = computed(() => this.claimsSignal()?.scopes ?? []);
   readonly hasApproveScope = computed(() => this.scopes().includes('vetogate:approve'));
+  readonly hasAuditScope = computed(() => this.scopes().includes('vetogate:audit'));
   readonly isAuthenticated = computed(() => {
     const currentClaims = this.claimsSignal();
     return currentClaims !== null && currentClaims.exp * 1000 > Date.now();

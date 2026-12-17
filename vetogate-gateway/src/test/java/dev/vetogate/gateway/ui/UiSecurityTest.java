@@ -77,6 +77,14 @@ class UiSecurityTest {
         HttpResponse<String> login = get("/approvals/login");
         assertThat(login.statusCode()).isEqualTo(200);
         assertThat(login.body()).contains("<app-root");
+
+        HttpResponse<String> audit = get("/approvals/audit");
+        assertThat(audit.statusCode()).isEqualTo(200);
+        assertThat(audit.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(value -> assertThat(value).startsWith("text/html"));
+        assertThat(audit.body()).contains("<app-root");
+        assertThat(audit.headers().firstValue("Content-Security-Policy"))
+                .hasValueSatisfying(csp -> assertThat(csp).contains("script-src 'self'"));
     }
 
     @Test

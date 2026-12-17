@@ -6,9 +6,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
+import dev.vetogate.gateway.audit.AuditEntry;
+import dev.vetogate.gateway.audit.AuditEventTypes;
+import dev.vetogate.gateway.audit.AuditFailureMode;
+import dev.vetogate.gateway.audit.AuditLog;
+import dev.vetogate.gateway.audit.AuditProperties;
+import dev.vetogate.gateway.audit.AuditUnavailableException;
 import dev.vetogate.gateway.catalog.UpstreamToolCatalog;
+import dev.vetogate.gateway.common.CanonicalHash;
 import dev.vetogate.gateway.policy.Decision;
+import dev.vetogate.gateway.policy.Risk;
 import dev.vetogate.gateway.security.CallerContext;
 import dev.vetogate.gateway.upstream.UpstreamInvoker;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -40,6 +49,10 @@ public class ApprovalService {
 
     private final UpstreamInvoker upstreamInvoker;
 
+    private final AuditLog auditLog;
+
+    private final AuditProperties auditProperties;
+
     private final Clock clock;
 
     public ApprovalService(
@@ -47,11 +60,15 @@ public class ApprovalService {
             ApprovalProperties properties,
             ApprovalWebhookClient webhookClient,
             UpstreamInvoker upstreamInvoker,
+            AuditLog auditLog,
+            AuditProperties auditProperties,
             Optional<Clock> clock) {
         this.repository = repository;
         this.properties = properties;
         this.webhookClient = webhookClient;
         this.upstreamInvoker = upstreamInvoker;
+        this.auditLog = auditLog;
+        this.auditProperties = auditProperties;
         this.clock = clock.orElse(Clock.systemUTC());
     }
 
@@ -90,6 +107,12 @@ public class ApprovalService {
                 null,
                 null,
                 0);
+        AuditEntry requestedAudit = AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REQUESTED, approval)
+                .argsHash(CanonicalHash.sha256Json(approval.arguments()))
+                .decision(decision.effect().name())
+                .risk(Risk.HIGH.name())
+                .build();
+        appendRequiredBefore(requestedAudit);
         repository.insert(approval);
         log.info("Onay kaydı oluşturuldu: approval_id={} tool={} agent={} on_behalf_of={} expires_at={} correlation={}",
                 approval.id(), approval.tool(), approval.agentId(), approval.onBehalfOf(),
@@ -127,6 +150,12 @@ public class ApprovalService {
             throw conflictException(id, now);
         }
         Approval decided = findById(id);
+        appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_APPROVED, decided)
+                .argsHash(CanonicalHash.sha256Json(decided.arguments()))
+                .risk(Risk.HIGH.name())
+                .actor(approver)
+                .detail("reason", decided.decisionReason())
+                .build());
         log.info("Onay verildi: approval_id={} approver={} tool={} correlation={}",
                 id, approver, decided.tool(), decided.correlationId());
         return decided;
@@ -146,6 +175,12 @@ public class ApprovalService {
             throw conflictException(id, now);
         }
         Approval decided = findById(id);
+        appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REJECTED, decided)
+                .argsHash(CanonicalHash.sha256Json(decided.arguments()))
+                .risk(Risk.HIGH.name())
+                .actor(approver)
+                .detail("reason", decided.decisionReason())
+                .build());
         log.info("Onay reddedildi: approval_id={} approver={} tool={} reason={} correlation={}",
                 id, approver, decided.tool(), decided.decisionReason(), decided.correlationId());
         return decided;
@@ -154,14 +189,20 @@ public class ApprovalService {
     /** Süresi dolan tüm {@code PENDING} kayıtlarını periyodik olarak {@code EXPIRED} yapar. */
     @Scheduled(fixedDelayString = "${vetogate.approval.expiry-check:30s}")
     public int expireDue() {
-        int expired = repository.expireDue(clock.instant());
-        if (expired > 0) {
-            log.info("Süresi dolan {} onay kaydı EXPIRED olarak işaretlendi", expired);
+        List<Approval> expired = repository.expireDueReturning(clock.instant());
+        for (Approval approval : expired) {
+            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_EXPIRED, approval)
+                    .argsHash(CanonicalHash.sha256Json(approval.arguments()))
+                    .risk(Risk.HIGH.name())
+                    .build());
+        }
+        if (!expired.isEmpty()) {
+            log.info("Süresi dolan {} onay kaydı EXPIRED olarak işaretlendi", expired.size());
         }
         else {
             log.debug("Süresi dolan onay kaydı yok");
         }
-        return expired;
+        return expired.size();
     }
 
     /**
@@ -181,10 +222,24 @@ public class ApprovalService {
         Instant now = clock.instant();
         int claimed = repository.claimForExecution(approval.id(), now);
         if (claimed == 1) {
+            long startNanos = System.nanoTime();
             McpSchema.CallToolResult result = invokeUpstream(approval, caller);
+            long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
             repository.completeExecution(approval.id(), result, clock.instant());
+            boolean isError = Boolean.TRUE.equals(result.isError());
+            String resultHash = CanonicalHash.sha256Json(result);
+            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_EXECUTED, approval)
+                    .sessionId(caller.sessionId())
+                    .correlationId(caller.correlationId())
+                    .argsHash(CanonicalHash.sha256Json(approval.arguments()))
+                    .risk(Risk.HIGH.name())
+                    .actor(approval.decidedBy())
+                    .detail("is_error", isError)
+                    .detail("result_hash", resultHash)
+                    .detail("duration_ms", durationMs)
+                    .build());
             log.info("Onaylı çağrı yürütüldü: approval_id={} tool={} isError={} correlation={}",
-                    approval.id(), approval.tool(), Boolean.TRUE.equals(result.isError()), caller.correlationId());
+                    approval.id(), approval.tool(), isError, caller.correlationId());
             return result;
         }
 
@@ -256,6 +311,27 @@ public class ApprovalService {
                 : latest.status();
         return new ApprovalConflictException(
                 "Onay kaydı karara bağlanamaz; güncel durum: " + effectiveStatus);
+    }
+
+    private void appendRequiredBefore(AuditEntry entry) {
+        try {
+            auditLog.append(entry);
+        }
+        catch (RuntimeException e) {
+            log.error("Failed to write required audit record ({}): {}", entry.eventType(), e.toString(), e);
+            if (auditProperties.onFailure() == AuditFailureMode.DENY) {
+                throw new AuditUnavailableException("Audit record could not be written", e);
+            }
+        }
+    }
+
+    private void appendAfterQuietly(AuditEntry entry) {
+        try {
+            auditLog.append(entry);
+        }
+        catch (RuntimeException e) {
+            log.error("Failed to write audit record ({}): {}", entry.eventType(), e.toString(), e);
+        }
     }
 
     private static McpSchema.CallToolResult errorResult(String message) {

@@ -12,8 +12,15 @@ import dev.vetogate.gateway.approval.Approval;
 import dev.vetogate.gateway.approval.ApprovalProperties;
 import dev.vetogate.gateway.approval.ApprovalService;
 import dev.vetogate.gateway.approval.ApprovalStatus;
+import dev.vetogate.gateway.audit.AuditEntry;
+import dev.vetogate.gateway.audit.AuditEventTypes;
+import dev.vetogate.gateway.audit.AuditFailureMode;
+import dev.vetogate.gateway.audit.AuditLog;
+import dev.vetogate.gateway.audit.AuditProperties;
+import dev.vetogate.gateway.audit.AuditUnavailableException;
 import dev.vetogate.gateway.budget.BudgetDecision;
 import dev.vetogate.gateway.budget.BudgetService;
+import dev.vetogate.gateway.common.CanonicalHash;
 import dev.vetogate.gateway.policy.Decision;
 import dev.vetogate.gateway.policy.Effect;
 import dev.vetogate.gateway.policy.PolicyEngine;
@@ -80,19 +87,27 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private final BudgetService budgetService;
 
+    private final AuditLog auditLog;
+
+    private final AuditProperties auditProperties;
+
     public GatewayToolRepository(
             UpstreamToolCatalog catalog,
             UpstreamInvoker upstreamInvoker,
             PolicyEngine policy,
             ApprovalService approvals,
             ApprovalProperties approvalProperties,
-            BudgetService budgetService) {
+            BudgetService budgetService,
+            AuditLog auditLog,
+            AuditProperties auditProperties) {
         this.catalog = catalog;
         this.upstreamInvoker = upstreamInvoker;
         this.policy = policy;
         this.approvals = approvals;
         this.approvalProperties = approvalProperties;
         this.budgetService = budgetService;
+        this.auditLog = auditLog;
+        this.auditProperties = auditProperties;
     }
 
     @Override
@@ -128,6 +143,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
     private McpSchema.CallToolOutcome handle(CallerContext caller, UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request) {
         String toolName = entry.definition().name();
+        String argsHash = CanonicalHash.sha256Json(request.arguments() == null ? Map.of() : request.arguments());
         Decision decision = policy.evaluate(caller, toolName, request.arguments(),
                 entry.definition().annotations(), entry.pinFloor());
         String ruleLabel = decision.ruleId() == null ? "yok" : decision.ruleId();
@@ -139,14 +155,38 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         if (decision.effect() == Effect.DENY) {
             log.info("Çağrı politika tarafından reddedildi: tool={} rule={} sebep={} correlation={}",
                     toolName, ruleLabel, decision.reason(), caller.correlationId());
+            appendQuietly(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_DENIED, caller)
+                    .tool(toolName)
+                    .argsHash(argsHash)
+                    .decision(Effect.DENY.name())
+                    .risk(decision.risk().name())
+                    .ruleId(decision.ruleId())
+                    .policyVersion(decision.policyVersion())
+                    .detail("reason", decision.reason())
+                    .build());
             return errorResult("Politika reddetti (kural: " + ruleLabel
                     + ", sürüm: " + decision.policyVersion() + "). Korelasyon: " + caller.correlationId());
         }
 
         BudgetDecision budgetDecision = budgetService.checkAndConsume(
                 caller, toolName, request.arguments(), request.meta());
-        if (!(budgetDecision instanceof BudgetDecision.Allowed)) {
+        if (!(budgetDecision instanceof BudgetDecision.Allowed allowed)) {
+            appendQuietly(budgetRejectedAuditEntry(caller, toolName, argsHash, decision, budgetDecision));
             return budgetRejectionResult(caller, toolName, budgetDecision);
+        }
+        if (allowed.redisFailureAllowed()) {
+            boolean recorded = appendBefore(AuditEntry.fromCaller(AuditEventTypes.BUDGET_REDIS_FAILURE_ALLOWED, caller)
+                    .tool(toolName)
+                    .argsHash(argsHash)
+                    .decision(Effect.ALLOW.name())
+                    .risk(decision.risk().name())
+                    .ruleId(decision.ruleId())
+                    .policyVersion(decision.policyVersion())
+                    .detail("mode", "allow")
+                    .build());
+            if (!recorded) {
+                return auditUnavailableResult();
+            }
         }
 
         if (decision.risk() == Risk.HIGH) {
@@ -156,7 +196,52 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             log.warn("Orta riskli çağrı iletiliyor: tool={} agent={} rule={} correlation={}",
                     toolName, caller.agentId(), ruleLabel, caller.correlationId());
         }
-        return upstreamInvoker.forward(caller, entry.upstream(), entry.upstreamName(), request);
+        boolean recorded = appendBefore(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_FORWARDED, caller)
+                .tool(toolName)
+                .argsHash(argsHash)
+                .decision(Effect.ALLOW.name())
+                .risk(decision.risk().name())
+                .ruleId(decision.ruleId())
+                .policyVersion(decision.policyVersion())
+                .build());
+        if (!recorded) {
+            return auditUnavailableResult();
+        }
+        long startNanos = System.nanoTime();
+        McpSchema.CallToolOutcome outcome;
+        try {
+            outcome = upstreamInvoker.forward(caller, entry.upstream(), entry.upstreamName(), request);
+        }
+        catch (RuntimeException e) {
+            long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            appendQuietly(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_COMPLETED, caller)
+                    .tool(toolName)
+                    .argsHash(argsHash)
+                    .decision(Effect.ALLOW.name())
+                    .risk(decision.risk().name())
+                    .ruleId(decision.ruleId())
+                    .policyVersion(decision.policyVersion())
+                    .detail("is_error", true)
+                    .detail("duration_ms", durationMs)
+                    .build());
+            throw e;
+        }
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        boolean isError = outcome instanceof McpSchema.CallToolResult callResult
+                && Boolean.TRUE.equals(callResult.isError());
+        String resultHash = CanonicalHash.sha256Json(outcome);
+        appendQuietly(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_COMPLETED, caller)
+                .tool(toolName)
+                .argsHash(argsHash)
+                .decision(Effect.ALLOW.name())
+                .risk(decision.risk().name())
+                .ruleId(decision.ruleId())
+                .policyVersion(decision.policyVersion())
+                .detail("is_error", isError)
+                .detail("duration_ms", durationMs)
+                .detail("result_hash", resultHash)
+                .build());
+        return outcome;
     }
 
     /** HIGH riskli çağrı için PENDING kaydı açar, kısa senkron bekleme yapar, karar gelmezse PENDING döner. */
@@ -165,7 +250,13 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request,
             Decision decision) {
-        Approval created = approvals.create(caller, entry, request.arguments(), decision);
+        Approval created;
+        try {
+            created = approvals.create(caller, entry, request.arguments(), decision);
+        }
+        catch (AuditUnavailableException e) {
+            return auditUnavailableResult();
+        }
         Duration syncWait = approvalProperties.syncWait();
         long deadlineNanos = System.nanoTime() + syncWait.toNanos();
 
@@ -349,6 +440,64 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             }
             case BudgetDecision.Allowed ignored -> throw new IllegalStateException("Beklenmeyen Allowed kararı");
         };
+    }
+
+    private boolean appendBefore(AuditEntry entry) {
+        try {
+            auditLog.append(entry);
+            return true;
+        }
+        catch (RuntimeException e) {
+            log.error("Failed to write required audit record ({}): {}", entry.eventType(), e.toString(), e);
+            return auditProperties.onFailure() == AuditFailureMode.ALLOW;
+        }
+    }
+
+    private void appendQuietly(AuditEntry entry) {
+        try {
+            auditLog.append(entry);
+        }
+        catch (RuntimeException e) {
+            log.error("Failed to write audit record ({}): {}", entry.eventType(), e.toString(), e);
+        }
+    }
+
+    private static AuditEntry budgetRejectedAuditEntry(
+            CallerContext caller,
+            String toolName,
+            String argsHash,
+            Decision decision,
+            BudgetDecision budgetDecision) {
+        AuditEntry.Builder builder = AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_REJECTED, caller)
+                .tool(toolName)
+                .argsHash(argsHash)
+                .decision(Effect.DENY.name())
+                .risk(decision.risk().name())
+                .ruleId(decision.ruleId())
+                .policyVersion(decision.policyVersion());
+        switch (budgetDecision) {
+            case BudgetDecision.BudgetExceeded exceeded -> builder
+                    .detail("vetogate_error", "budget_exceeded")
+                    .detail("scope", exceeded.scope())
+                    .detail("metric", exceeded.metric())
+                    .detail("limit", exceeded.limit())
+                    .detail("retry_after_seconds", exceeded.retryAfterSeconds());
+            case BudgetDecision.LoopDetected loop -> builder
+                    .detail("vetogate_error", "loop_detected")
+                    .detail("retry_after_seconds", loop.retryAfterSeconds());
+            case BudgetDecision.Unavailable ignored -> builder
+                    .detail("vetogate_error", "budget_unavailable");
+            case BudgetDecision.InvalidTokenDeclaration ignored -> builder
+                    .detail("vetogate_error", "invalid_token_declaration");
+            case BudgetDecision.Allowed ignored -> throw new IllegalStateException("Unexpected Allowed decision");
+        }
+        return builder.build();
+    }
+
+    private static McpSchema.CallToolResult auditUnavailableResult() {
+        return structuredErrorResult(
+                "Audit record could not be written; call rejected for safety",
+                Map.of("vetogate_error", "audit_unavailable"));
     }
 
     private static McpSchema.CallToolResult structuredErrorResult(String message, Map<String, Object> structured) {

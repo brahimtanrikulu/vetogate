@@ -6,9 +6,12 @@ import java.util.Objects;
 public sealed interface BudgetDecision {
 
     /** Çağrı bütçe ve döngü sınırları içinde; devam edebilir. */
-    record Allowed() implements BudgetDecision {
+    record Allowed(boolean redisFailureAllowed) implements BudgetDecision {
 
-        public static final Allowed INSTANCE = new Allowed();
+        public static final Allowed INSTANCE = new Allowed(false);
+
+        /** Call was allowed through because Redis was unavailable with {@code on-redis-failure=allow}. */
+        public static final Allowed REDIS_FAILURE_ALLOWED = new Allowed(true);
     }
 
     /**

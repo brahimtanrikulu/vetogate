@@ -65,7 +65,7 @@ describe('ApprovalListPage', () => {
     expect(host.textContent).toContain('billing.refund_payment');
     expect(host.textContent).toContain('support-agent');
     expect(host.textContent).toContain('ayse');
-    expect(host.textContent).toContain('Bekliyor');
+    expect(host.textContent).toContain('Pending');
 
     fixture.destroy();
   });
@@ -80,7 +80,7 @@ describe('ApprovalListPage', () => {
     const host = fixture.nativeElement as HTMLElement;
     const tabs = Array.from(host.querySelectorAll('button[role="tab"]')) as HTMLButtonElement[];
 
-    const approvedTab = tabs.find((btn) => btn.textContent?.trim() === 'Onaylanan');
+    const approvedTab = tabs.find((btn) => btn.textContent?.trim() === 'Approved');
     expect(approvedTab).toBeTruthy();
     approvedTab!.click();
     fixture.detectChanges();
@@ -88,9 +88,9 @@ describe('ApprovalListPage', () => {
     const approvedReq = httpMock.expectOne('/api/approvals?status=APPROVED');
     approvedReq.flush([makeApproval({ status: 'APPROVED' })]);
     fixture.detectChanges();
-    expect(host.textContent).toContain('Onaylandı');
+    expect(host.querySelector('app-status-badge')?.textContent?.trim()).toBe('Approved');
 
-    const allTab = tabs.find((btn) => btn.textContent?.trim() === 'Tümü');
+    const allTab = tabs.find((btn) => btn.textContent?.trim() === 'All');
     expect(allTab).toBeTruthy();
     allTab!.click();
     fixture.detectChanges();
