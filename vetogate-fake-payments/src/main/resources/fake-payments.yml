@@ -1,0 +1,12 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: vetogate-fake-payments
+  ai:
+    mcp:
+      server:
+        name: fake-payments
+        version: 0.1.0
+        protocol: MODERN
