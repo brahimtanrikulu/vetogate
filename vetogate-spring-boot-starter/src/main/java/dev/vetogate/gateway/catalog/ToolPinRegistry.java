@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 import dev.vetogate.gateway.common.CanonicalHash;
-import dev.vetogate.gateway.policy.PolicyEngine;
+import dev.vetogate.gateway.policy.PolicyDecider;
 import io.modelcontextprotocol.modern.McpSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,8 +31,8 @@ public class ToolPinRegistry {
     private final Map<String, PinState> states = new ConcurrentHashMap<>();
 
     @Autowired
-    public ToolPinRegistry(PolicyEngine policyEngine) {
-        this(policyEngine.pins());
+    public ToolPinRegistry(PolicyDecider policyDecider) {
+        this(policyDecider.pins());
     }
 
     public ToolPinRegistry(Map<String, String> staticPins) {

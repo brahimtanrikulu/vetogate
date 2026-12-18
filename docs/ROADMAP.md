@@ -1,6 +1,6 @@
 # AgentGate4J — phased roadmap
 
-Status: 18 December 2026, Phases 0–6 done, Phase 7 in progress. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
+Status: 18 December 2026, Phases 0–6 done; Phase 7: starter, v0.1.0 tag and the whole post-MVP list done, publishing steps open. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
@@ -228,13 +228,15 @@ Details: [phase-7/result.md](phase-7/result.md).
 To do:
 - GitHub release and release notes.
 - An embeddable **Spring Boot starter** module.
-- Post-MVP, in priority order:
-  1. Slack approval
-  2. PII masking
-  3. OPA adapter
-  4. OpenTelemetry trace
-  5. Helm chart
-  6. Multi-tenant
+- Post-MVP, in priority order (all done on 18 December 2026, unreleased; see
+  [phase-8/result.md](phase-8/result.md)):
+  0. OIDC sign-in for approvers ✅ ([ADR-008](adr/ADR-008-oidc-approver-sign-in.md))
+  1. Slack approval ✅ ([ADR-009](adr/ADR-009-slack-approval.md))
+  2. PII masking ✅ ([ADR-010](adr/ADR-010-pii-masking.md))
+  3. OPA adapter ✅ ([ADR-011](adr/ADR-011-opa-adapter.md))
+  4. OpenTelemetry trace ✅ ([ADR-012](adr/ADR-012-tracing.md))
+  5. Helm chart ✅ (`deploy/helm/vetogate`)
+  6. Multi-tenant ✅ ([ADR-013](adr/ADR-013-multi-tenancy.md))
 
 **Needs user approval:**
 - HN, r/java and r/SpringBoot announcements (sharing externally).

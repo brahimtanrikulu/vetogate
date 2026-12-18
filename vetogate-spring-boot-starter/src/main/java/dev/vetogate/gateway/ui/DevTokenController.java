@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>
  * Created only when both {@code vetogate.security.dev-login=true} and
  * {@code vetogate.security.dev-hmac-secret} are configured. Issued tokens are validated by
- * the gateway's {@code devJwtDecoder}; because they also carry the agent claim ({@code sub}
+ * the gateway's {@code vetogateJwtDecoder}; because they also carry the agent claim ({@code sub}
  * or custom claim), they can be used against {@code /mcp} in local development. Must remain
  * disabled in production.
  */

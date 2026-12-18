@@ -8,8 +8,8 @@ import org.springframework.web.bind.annotation.GetMapping;
  * <p>
  * Static assets ({@code js}, {@code css}, {@code ico}) are served by Spring's resource handler
  * from {@code META-INF/resources/approvals}; explicitly allow-listed client-side routes
- * ({@code /approvals/}, {@code /approvals/login}, {@code /approvals/audit}, and
- * {@code /approvals/{uuid}}) are forwarded to {@code index.html}.
+ * ({@code /approvals/}, {@code /approvals/login}, {@code /approvals/callback},
+ * {@code /approvals/audit}, and {@code /approvals/{uuid}}) are forwarded to {@code index.html}.
  */
 @Controller
 public class UiController {
@@ -22,7 +22,13 @@ public class UiController {
         return "redirect:/approvals/";
     }
 
-    @GetMapping({ "/approvals/", "/approvals/login", "/approvals/audit", "/approvals/" + UUID_SEGMENT })
+    @GetMapping({
+            "/approvals/",
+            "/approvals/login",
+            "/approvals/callback",
+            "/approvals/audit",
+            "/approvals/" + UUID_SEGMENT
+    })
     public String index() {
         return "forward:/approvals/index.html";
     }

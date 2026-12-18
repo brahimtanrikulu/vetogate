@@ -1,0 +1,15 @@
+apiVersion: v2
+name: vetogate
+description: "Vetogate MCP security gateway for AI agents (policy enforcement, human approvals, budgets, and tamper-evident audit chain)"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: "https://github.com/brahimtanrikulu/vetogate"
+sources:
+  - "https://github.com/brahimtanrikulu/vetogate"
+keywords:
+  - "vetogate"
+  - "mcp"
+  - "ai-agents"
+  - "security-gateway"
+  - "spring-boot"

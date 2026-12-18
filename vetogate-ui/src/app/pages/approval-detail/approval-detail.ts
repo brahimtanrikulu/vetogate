@@ -28,6 +28,7 @@ const EXECUTION_LABELS: Record<ExecutionState, string> = {
   NOT_STARTED: 'Not started',
   RUNNING: 'Running',
   DONE: 'Completed',
+  UNKNOWN: 'Unknown',
 };
 
 const POLL_INTERVAL_MS = 5000;

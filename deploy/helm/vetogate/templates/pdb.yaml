@@ -1,0 +1,18 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "vetogate.fullname" . | quote }}
+  labels:
+    {{- include "vetogate.labels" . | nindent 4 }}
+spec:
+  {{- if not (kindIs "invalid" .Values.podDisruptionBudget.minAvailable) }}
+  minAvailable: {{ if kindIs "string" .Values.podDisruptionBudget.minAvailable }}{{ .Values.podDisruptionBudget.minAvailable | quote }}{{ else }}{{ .Values.podDisruptionBudget.minAvailable }}{{ end }}
+  {{- end }}
+  {{- if not (kindIs "invalid" .Values.podDisruptionBudget.maxUnavailable) }}
+  maxUnavailable: {{ if kindIs "string" .Values.podDisruptionBudget.maxUnavailable }}{{ .Values.podDisruptionBudget.maxUnavailable | quote }}{{ else }}{{ .Values.podDisruptionBudget.maxUnavailable }}{{ end }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "vetogate.selectorLabels" . | nindent 6 }}
+{{- end }}

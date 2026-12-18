@@ -36,7 +36,18 @@ spring:
 
 logging:
   pattern:
-    correlation: "[%X{correlation_id:-}] "
+    correlation: "[%X{correlation_id:-}] [%X{traceId:-}] "
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: ""
+  tracing:
+    export:
+      enabled: false
+    sampling:
+      probability: ${VETOGATE_TRACE_SAMPLING:1.0}
 
 vetogate:
   policy:

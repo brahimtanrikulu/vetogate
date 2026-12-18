@@ -36,6 +36,7 @@ public final class TestUpstreams {
             + "org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration,"
             + "org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration,"
             + "org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterAutoConfiguration,"
+            + "org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration,"
             + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration,"
             + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration,"
             + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
@@ -53,6 +54,13 @@ public final class TestUpstreams {
     public static ConfigurableApplicationContext startPayments() {
         return new SpringApplicationBuilder(FakePaymentsApplication.class, HeaderRecorder.class)
                 .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
+                .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
+    }
+
+    /** Starts fake-db on a random port over HTTP and records incoming correlation headers. */
+    public static ConfigurableApplicationContext startDb() {
+        return new SpringApplicationBuilder(FakeDbApplication.class, HeaderRecorder.class)
+                .properties("spring.config.name=" + FakeDbApplication.CONFIG_NAME)
                 .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
     }
 

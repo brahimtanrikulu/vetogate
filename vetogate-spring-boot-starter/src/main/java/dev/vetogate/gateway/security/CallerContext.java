@@ -17,8 +17,14 @@ import io.modelcontextprotocol.modern.server.McpRequestContext;
  * @param onBehalfOf    user on whose behalf the agent acts; {@code null} if absent
  * @param sessionId     counter and correlation key; grants no authority
  * @param correlationId gateway-generated identifier for this HTTP request
+ * @param tenantId      tenant identifier when multi-tenant mode is enabled; {@code null} when disabled
  */
-public record CallerContext(String agentId, String onBehalfOf, String sessionId, String correlationId) {
+public record CallerContext(
+        String agentId,
+        String onBehalfOf,
+        String sessionId,
+        String correlationId,
+        String tenantId) {
 
     /** Attribute key used on the servlet request and in the MCP transport context. */
     public static final String KEY = "vetogate.caller";
@@ -27,6 +33,11 @@ public record CallerContext(String agentId, String onBehalfOf, String sessionId,
         Objects.requireNonNull(agentId, "agentId");
         Objects.requireNonNull(sessionId, "sessionId");
         Objects.requireNonNull(correlationId, "correlationId");
+    }
+
+    /** Convenience constructor for single-tenant callers ({@code tenantId = null}). */
+    public CallerContext(String agentId, String onBehalfOf, String sessionId, String correlationId) {
+        this(agentId, onBehalfOf, sessionId, correlationId, null);
     }
 
     public static Optional<CallerContext> from(McpTransportContext context) {

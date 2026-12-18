@@ -1,0 +1,41 @@
+# OIDC overlay for the Vetogate demo stack (local demo identity provider + OIDC sign-in).
+# All credentials and secrets in this file and the demo IdP are public demo values;
+# NEVER use them in production.
+#
+# Usage:
+#   docker compose -f compose.yaml -f compose.oidc.yaml up --build
+#
+# Open http://localhost:8080/approvals/ and sign in through the local demo IdP (http://localhost:9000):
+#   - mehmet / mehmet  (scopes: vetogate:approve, vetogate:audit, vetogate:admin)
+#   - ayse   / ayse    (scopes: vetogate:approve only)
+
+services:
+  idp:
+    image: vetogate/demo-idp:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: demo-idp
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9000/.well-known/openid-configuration"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 15
+
+  gateway:
+    entrypoint: ["java", "-jar", "/app/gateway.jar", "--spring.profiles.active=oidc"]
+    environment:
+      VETOGATE_IDP_JWKS: http://idp:9000/oauth2/jwks
+    depends_on:
+      idp:
+        condition: service_healthy
+
+  demo-agent:
+    environment:
+      VETOGATE_DEMO_TOKEN_URI: http://idp:9000/oauth2/token
+      VETOGATE_DEMO_CLIENT_ID: demo-agent
+      VETOGATE_DEMO_CLIENT_SECRET: demo-agent-secret
+      VETOGATE_DEMO_AUTO_DECIDE: "false"

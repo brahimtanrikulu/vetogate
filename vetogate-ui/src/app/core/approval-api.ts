@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { Approval, ApprovalStatus, DevTokenResponse, UiConfig } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -8,7 +8,12 @@ export class ApprovalApi {
   private readonly http = inject(HttpClient);
 
   getUiConfig(): Observable<UiConfig> {
-    return this.http.get<UiConfig>('/api/ui/config');
+    return this.http.get<Partial<UiConfig>>('/api/ui/config').pipe(
+      map((config) => ({
+        devLogin: config?.devLogin === true,
+        oidc: config?.oidc ?? null,
+      })),
+    );
   }
 
   requestDevToken(subject: string, admin = false): Observable<DevTokenResponse> {

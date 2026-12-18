@@ -208,13 +208,14 @@ flowchart LR
     F5["✅ Phase 5<br/>📜 Audit chain"]
     F6["✅ Phase 6<br/>Demo + tests"]
     F7["🚧 Phase 7<br/>Starter + release"]
+    F8["✅ Post-MVP<br/>OIDC, Slack, PII, OPA,<br/>tracing, Helm, tenants"]
 
-    F0 --> F1 --> F2 --> F3 --> F4 --> F5 --> F6 --> F7
+    F0 --> F1 --> F2 --> F3 --> F4 --> F5 --> F6 --> F7 --> F8
 
     classDef done fill:#EAF8EE,stroke:#30D158,stroke-width:3px,color:#0B3D1B
     classDef now fill:#FFF4E5,stroke:#FF9F0A,stroke-width:3px,color:#3D2200
     classDef next fill:#F2F2F7,stroke:#AEAEB2,stroke-width:1px,color:#3A3A3C
-    class F0,F1,F2,F3,F4,F5,F6 done
+    class F0,F1,F2,F3,F4,F5,F6,F8 done
     class F7 now
 ```
 

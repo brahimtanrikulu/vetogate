@@ -2,8 +2,10 @@ package dev.vetogate.gateway.approval;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -16,14 +18,17 @@ import dev.vetogate.gateway.audit.AuditProperties;
 import dev.vetogate.gateway.audit.AuditUnavailableException;
 import dev.vetogate.gateway.catalog.UpstreamToolCatalog;
 import dev.vetogate.gateway.common.CanonicalHash;
+import dev.vetogate.gateway.observability.VetogateObservations;
 import dev.vetogate.gateway.policy.Decision;
 import dev.vetogate.gateway.policy.Risk;
 import dev.vetogate.gateway.security.CallerContext;
 import dev.vetogate.gateway.upstream.UpstreamInvoker;
+import io.micrometer.observation.Observation;
 import io.modelcontextprotocol.modern.McpSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -44,7 +49,7 @@ public class ApprovalService {
 
     private final ApprovalProperties properties;
 
-    private final ApprovalWebhookClient webhookClient;
+    private final List<PendingApprovalNotifier> notifiers;
 
     private final UpstreamInvoker upstreamInvoker;
 
@@ -54,21 +59,38 @@ public class ApprovalService {
 
     private final Clock clock;
 
+    private final VetogateObservations observations;
+
+    @Autowired
     public ApprovalService(
             ApprovalRepository repository,
             ApprovalProperties properties,
-            ApprovalWebhookClient webhookClient,
+            List<PendingApprovalNotifier> notifiers,
             UpstreamInvoker upstreamInvoker,
             AuditLog auditLog,
             AuditProperties auditProperties,
-            Optional<Clock> clock) {
+            Optional<Clock> clock,
+            VetogateObservations observations) {
         this.repository = repository;
         this.properties = properties;
-        this.webhookClient = webhookClient;
+        this.notifiers = notifiers == null ? List.of() : List.copyOf(notifiers);
         this.upstreamInvoker = upstreamInvoker;
         this.auditLog = auditLog;
         this.auditProperties = auditProperties;
         this.clock = clock.orElse(Clock.systemUTC());
+        this.observations = Objects.requireNonNull(observations, "observations");
+    }
+
+    public ApprovalService(
+            ApprovalRepository repository,
+            ApprovalProperties properties,
+            List<PendingApprovalNotifier> notifiers,
+            UpstreamInvoker upstreamInvoker,
+            AuditLog auditLog,
+            AuditProperties auditProperties,
+            Optional<Clock> clock) {
+        this(repository, properties, notifiers, upstreamInvoker, auditLog, auditProperties, clock,
+                VetogateObservations.noop());
     }
 
     /** Returns the current instant according to the application clock. */
@@ -76,7 +98,7 @@ public class ApprovalService {
         return clock.instant();
     }
 
-    /** Creates a new {@code PENDING} approval record and triggers a webhook notification if configured. */
+    /** Creates a new {@code PENDING} approval record and triggers configured notifications. */
     public Approval create(
             CallerContext caller,
             UpstreamToolCatalog.Entry entry,
@@ -105,7 +127,8 @@ public class ApprovalService {
                 ExecutionState.NOT_STARTED,
                 null,
                 null,
-                0);
+                0,
+                caller.tenantId());
         AuditEntry requestedAudit = AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REQUESTED, approval)
                 .argsHash(CanonicalHash.sha256Json(approval.arguments()))
                 .decision(decision.effect().name())
@@ -116,13 +139,29 @@ public class ApprovalService {
         log.info("Approval created: approval_id={} tool={} agent={} on_behalf_of={} expires_at={} correlation={}",
                 approval.id(), approval.tool(), approval.agentId(), approval.onBehalfOf(),
                 approval.expiresAt(), approval.correlationId());
-        webhookClient.notifyPending(approval);
+        for (PendingApprovalNotifier notifier : notifiers) {
+            try {
+                notifier.notifyPending(approval);
+            }
+            catch (RuntimeException e) {
+                log.warn("Approval notifier {} failed: approval_id={} error={}",
+                        notifier.getClass().getSimpleName(), approval.id(), e.toString());
+            }
+        }
         return approval;
     }
 
     /** Returns a single approval record, or throws {@link ApprovalNotFoundException} if absent. */
     public Approval findById(UUID id) {
-        return repository.findById(id).orElseThrow(() -> new ApprovalNotFoundException(id));
+        return findById(id, null);
+    }
+
+    /** Returns a single approval record scoped to {@code tenantId} when non-null, or throws {@link ApprovalNotFoundException}. */
+    public Approval findById(UUID id, String tenantId) {
+        Optional<Approval> found = tenantId == null
+                ? repository.findById(id)
+                : repository.findByIdAndTenant(id, tenantId);
+        return found.orElseThrow(() -> new ApprovalNotFoundException(id));
     }
 
     /** Returns a single approval record as an {@link Optional}. */
@@ -132,57 +171,88 @@ public class ApprovalService {
 
     /** Lists the newest 100 approval records, optionally filtered by status. */
     public List<Approval> list(ApprovalStatus status) {
+        return list(status, null);
+    }
+
+    /** Lists the newest 100 approval records scoped to {@code tenantId} when non-null, optionally filtered by status. */
+    public List<Approval> list(ApprovalStatus status, String tenantId) {
+        if (tenantId == null) {
+            return status == null
+                    ? repository.findAll(MAX_LIST_LIMIT)
+                    : repository.findByStatus(status, MAX_LIST_LIMIT);
+        }
         return status == null
-                ? repository.findAll(MAX_LIST_LIMIT)
-                : repository.findByStatus(status, MAX_LIST_LIMIT);
+                ? repository.findByTenant(tenantId, MAX_LIST_LIMIT)
+                : repository.findByTenantAndStatus(tenantId, status, MAX_LIST_LIMIT);
     }
 
     /** Approves a {@code PENDING} record, enforcing separation of duties and conditional state transition rules. */
     public Approval approve(UUID id, String approver, String reason) {
-        Approval current = findById(id);
-        enforceSeparationOfDuties(current, approver, "approve");
+        return approve(id, approver, reason, null);
+    }
 
-        String normalizedReason = (reason == null || reason.isBlank()) ? null : reason.trim();
-        Instant now = clock.instant();
-        int updated = repository.decide(id, current.version(), ApprovalStatus.APPROVED, approver, normalizedReason, now);
-        if (updated == 0) {
-            throw conflictException(id, now);
-        }
-        Approval decided = findById(id);
-        appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_APPROVED, decided)
-                .argsHash(CanonicalHash.sha256Json(decided.arguments()))
-                .risk(Risk.HIGH.name())
-                .actor(approver)
-                .detail("reason", decided.decisionReason())
-                .build());
-        log.info("Approval granted: approval_id={} approver={} tool={} correlation={}",
-                id, approver, decided.tool(), decided.correlationId());
-        return decided;
+    /** Approves a {@code PENDING} record scoped to {@code tenantId} when non-null. */
+    public Approval approve(UUID id, String approver, String reason, String tenantId) {
+        Observation observation = observations.approvalDecide(id, ApprovalStatus.APPROVED.name());
+        return observation.observe(() -> {
+            Approval current = findById(id, tenantId);
+            VetogateObservations.lowIfPresent(observation, VetogateObservations.KEY_TOOL, current.tool());
+            enforceSeparationOfDuties(current, approver, "approve");
+
+            String normalizedReason = (reason == null || reason.isBlank()) ? null : reason.trim();
+            Instant now = clock.instant();
+            int updated = repository.decide(id, current.version(), ApprovalStatus.APPROVED, approver, normalizedReason, now);
+            if (updated == 0) {
+                throw conflictException(id, now);
+            }
+            Approval decided = findById(id, tenantId);
+            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_APPROVED, decided)
+                    .argsHash(CanonicalHash.sha256Json(decided.arguments()))
+                    .risk(Risk.HIGH.name())
+                    .actor(approver)
+                    .detail("reason", decided.decisionReason())
+                    .build());
+            log.info("Approval granted: approval_id={} approver={} tool={} correlation={}",
+                    id, approver, decided.tool(), decided.correlationId());
+            return decided;
+        });
     }
 
     /** Rejects a {@code PENDING} record; a reason is required and separation of duties is enforced. */
     public Approval reject(UUID id, String approver, String reason) {
-        if (reason == null || reason.isBlank()) {
-            throw new InvalidApprovalRequestException("Rejection reason is required");
-        }
-        Approval current = findById(id);
-        enforceSeparationOfDuties(current, approver, "reject");
+        return reject(id, approver, reason, null);
+    }
 
-        Instant now = clock.instant();
-        int updated = repository.decide(id, current.version(), ApprovalStatus.REJECTED, approver, reason.trim(), now);
-        if (updated == 0) {
-            throw conflictException(id, now);
-        }
-        Approval decided = findById(id);
-        appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REJECTED, decided)
-                .argsHash(CanonicalHash.sha256Json(decided.arguments()))
-                .risk(Risk.HIGH.name())
-                .actor(approver)
-                .detail("reason", decided.decisionReason())
-                .build());
-        log.info("Approval rejected: approval_id={} approver={} tool={} reason={} correlation={}",
-                id, approver, decided.tool(), decided.decisionReason(), decided.correlationId());
-        return decided;
+    /** Rejects a {@code PENDING} record scoped to {@code tenantId} when non-null. */
+    public Approval reject(UUID id, String approver, String reason, String tenantId) {
+        Observation observation = observations.approvalDecide(id, ApprovalStatus.REJECTED.name());
+        return observation.observe(() -> {
+            if (tenantId != null) {
+                findById(id, tenantId);
+            }
+            if (reason == null || reason.isBlank()) {
+                throw new InvalidApprovalRequestException("Rejection reason is required");
+            }
+            Approval current = findById(id, tenantId);
+            VetogateObservations.lowIfPresent(observation, VetogateObservations.KEY_TOOL, current.tool());
+            enforceSeparationOfDuties(current, approver, "reject");
+
+            Instant now = clock.instant();
+            int updated = repository.decide(id, current.version(), ApprovalStatus.REJECTED, approver, reason.trim(), now);
+            if (updated == 0) {
+                throw conflictException(id, now);
+            }
+            Approval decided = findById(id, tenantId);
+            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REJECTED, decided)
+                    .argsHash(CanonicalHash.sha256Json(decided.arguments()))
+                    .risk(Risk.HIGH.name())
+                    .actor(approver)
+                    .detail("reason", decided.decisionReason())
+                    .build());
+            log.info("Approval rejected: approval_id={} approver={} tool={} reason={} correlation={}",
+                    id, approver, decided.tool(), decided.decisionReason(), decided.correlationId());
+            return decided;
+        });
     }
 
     /** Periodically marks all past-due {@code PENDING} records as {@code EXPIRED}. */
@@ -205,6 +275,39 @@ public class ApprovalService {
     }
 
     /**
+     * Periodically transitions approved records stuck in {@code RUNNING} longer than
+     * {@link ApprovalProperties#stuckExecutionTimeout()} to {@code UNKNOWN} using optimistic locking.
+     * <p>
+     * Stuck executions are never retried automatically because the upstream side effect may have
+     * already completed before a process crash; a human must reconcile the upstream system.
+     *
+     * @return number of stuck {@code RUNNING} records transitioned to {@code UNKNOWN}
+     */
+    @Scheduled(fixedDelayString = "${vetogate.approval.expiry-check:30s}")
+    public int markStuckExecutionsUnknown() {
+        Instant now = clock.instant();
+        Instant cutoff = now.minus(properties.stuckExecutionTimeout());
+        List<Approval> stuck = repository.findStuckRunning(cutoff);
+        int transitioned = 0;
+        for (Approval approval : stuck) {
+            int updated = repository.markExecutionUnknown(approval.id(), approval.version());
+            if (updated == 1) {
+                transitioned++;
+                appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_EXECUTION_UNKNOWN, approval)
+                        .argsHash(CanonicalHash.sha256Json(approval.arguments()))
+                        .risk(Risk.HIGH.name())
+                        .detail("timeout_seconds", properties.stuckExecutionTimeout().toSeconds())
+                        .build());
+                log.warn("Marked stuck RUNNING approval execution as UNKNOWN after {}: "
+                        + "approval_id={} tool={} agent={} correlation={}",
+                        properties.stuckExecutionTimeout(), approval.id(), approval.tool(),
+                        approval.agentId(), approval.correlationId());
+            }
+        }
+        return transitioned;
+    }
+
+    /**
      * Dispatches an approved call to the upstream at most once (idempotent execution).
      * <p>
      * First attempts an atomic {@code APPROVED + NOT_STARTED -> RUNNING} transition in the database.
@@ -214,7 +317,9 @@ public class ApprovalService {
      * <p>
      * <b>Fail-closed rule:</b> if the upstream returns an error, the result is stored as {@code DONE}
      * with {@code isError=true} and is not automatically retried. A record left in {@code RUNNING}
-     * (e.g., due to a process crash) is never automatically re-executed to prevent double execution.
+     * (e.g., due to a process crash) transitions to {@code UNKNOWN} after
+     * {@code vetogate.approval.stuck-execution-timeout} and is never automatically re-executed;
+     * {@code gateway.check_approval} returns an error instructing human reconciliation.
      */
     public McpSchema.CallToolResult executeOnce(Approval approval, CallerContext caller) {
         Instant now = clock.instant();
@@ -253,6 +358,9 @@ public class ApprovalService {
         if (current.execution() == ExecutionState.RUNNING) {
             return errorResult("Approved call is currently executing; please poll again shortly (approval_id: "
                     + current.id() + ")");
+        }
+        if (current.execution() == ExecutionState.UNKNOWN) {
+            return unknownExecutionErrorResult(current);
         }
         if (current.status() == ApprovalStatus.REJECTED) {
             return errorResult("Rejected by approver (approval_id: " + current.id() + "). Reason: "
@@ -331,6 +439,22 @@ public class ApprovalService {
         catch (RuntimeException e) {
             log.error("Failed to write audit record ({}): {}", entry.eventType(), e.toString(), e);
         }
+    }
+
+    private static McpSchema.CallToolResult unknownExecutionErrorResult(Approval approval) {
+        String message = "Execution outcome is unknown for this approved call (approval_id: " + approval.id()
+                + "). The upstream operation may or may not have completed and will not be retried automatically; "
+                + "a human must check the upstream system and reconcile before retrying.";
+        Map<String, Object> structured = new LinkedHashMap<>();
+        structured.put("approval_id", approval.id().toString());
+        structured.put("status", approval.status().name());
+        structured.put("execution", ExecutionState.UNKNOWN.name());
+        structured.put("vetogate_error", "execution_unknown");
+        return McpSchema.CallToolResult.builder()
+                .addContent(McpSchema.TextContent.builder(message).build())
+                .structuredContent(structured)
+                .isError(true)
+                .build();
     }
 
     private static McpSchema.CallToolResult errorResult(String message) {

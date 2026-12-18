@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  * Delivery failures are only logged at WARN level and do not disrupt the approval flow.
  */
 @Component
-public class ApprovalWebhookClient {
+public class ApprovalWebhookClient implements PendingApprovalNotifier {
 
     public static final String SIGNATURE_HEADER = "X-Vetogate-Signature";
 
@@ -50,6 +50,7 @@ public class ApprovalWebhookClient {
     }
 
     /** Sends an asynchronous notification on a virtual thread if a webhook URL is configured. */
+    @Override
     public void notifyPending(Approval approval) {
         if (properties.webhookUrl() == null || properties.webhookUrl().isBlank()) {
             return;

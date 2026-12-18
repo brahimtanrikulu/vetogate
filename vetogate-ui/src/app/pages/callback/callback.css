@@ -1,0 +1,39 @@
+.login-container {
+  max-width: 520px;
+  margin: 0.75rem auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.callback-card {
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.callback-card__title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.callback-card__status {
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+}
+
+.callback-card__actions {
+  display: flex;
+}
+
+.callback-card__back {
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .callback-card {
+    padding: 1.1rem;
+  }
+}

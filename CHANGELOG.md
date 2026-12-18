@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased (post-MVP, on `main`)
+
+### Added
+- **OIDC sign-in for approvers** (Authorization Code + PKCE, public client). `vetogate.ui.oidc.*`
+  settings, `/approvals/callback`, CSP opens only the IdP origin. Local demo identity provider
+  `vetogate-demo-idp` (Spring Authorization Server) and `compose.oidc.yaml`; the demo agent can use
+  client credentials (ADR-008).
+- **Slack approval:** Block Kit message with Approve/Reject for each pending call,
+  `POST /api/slack/interactions` with Slack v0 signature check, Slack user → approver mapping,
+  `response_url` restricted to Slack (ADR-009).
+- **PII masking** of tool results and approval views: e-mail, phone, card (Luhn), IBAN (mod-97),
+  Turkish ID (checksum), custom regexes; partial or full; audit keeps the original result hash
+  and counts what was masked (ADR-010).
+- **OPA adapter:** `vetogate.policy.engine: opa` asks an OPA server over its Data API; fails
+  closed; example Rego in `docs/examples/opa/` (ADR-011).
+- **Tracing:** Micrometer observations for each tool call and its steps; OTLP export in the
+  gateway's `otel` profile; trace ID in logs (ADR-012).
+- **Helm chart** in `deploy/helm/vetogate` (existing PostgreSQL/Redis, secrets by reference,
+  hardened pod security, optional ingress, HPA, PDB, NetworkPolicy); linted in CI.
+- **Multi-tenant mode:** tenant from a JWT claim; per-tenant policy, upstreams and budgets;
+  approvals and audit views isolated per tenant; one global audit chain (ADR-013).
+
+### Changed
+- Approved calls stuck in `RUNNING` become `UNKNOWN` after `vetogate.approval.stuck-execution-timeout`
+  (default 5m) and are never retried automatically; the screen warns the approver.
+- Redis keys use hash tags so every script call stays in one slot (Redis Cluster); new
+  `vetogate.budget.window-mode: sliding`.
+- A `JwtDecoder` bean named `vetogateJwtDecoder` is used for Vetogate's endpoints, leaving the
+  host's own decoder alone.
+- The MCP path follows `spring.ai.mcp.server.modern.mcp-endpoint` instead of a hard-coded `/mcp`.
+- Package cycles inside the starter are removed; ArchUnit now enforces it.
+- Database migrations V3 (tenant column) and V4 (unknown execution state) run automatically.
+
 ## 0.1.0 — first MVP (18 December 2026)
 
 The first complete version of Vetogate: an MCP security and human-approval gateway for AI

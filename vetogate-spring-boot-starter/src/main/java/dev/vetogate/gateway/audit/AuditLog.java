@@ -8,7 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import dev.vetogate.gateway.common.CanonicalHash;
+import dev.vetogate.gateway.observability.VetogateObservations;
+import io.micrometer.observation.Observation;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,9 +32,17 @@ public class AuditLog {
 
     private final Clock clock;
 
-    public AuditLog(AuditRepository repository, Optional<Clock> clock) {
+    private final VetogateObservations observations;
+
+    @Autowired
+    public AuditLog(AuditRepository repository, Optional<Clock> clock, VetogateObservations observations) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.clock = clock.orElse(Clock.systemUTC());
+        this.observations = Objects.requireNonNull(observations, "observations");
+    }
+
+    public AuditLog(AuditRepository repository, Optional<Clock> clock) {
+        this(repository, clock, VetogateObservations.noop());
     }
 
     /**
@@ -43,58 +54,61 @@ public class AuditLog {
     @Transactional
     public AuditRecord append(AuditEntry entry) {
         Objects.requireNonNull(entry, "entry");
-        repository.acquireChainLock(CHAIN_LOCK_KEY);
+        Observation observation = observations.auditAppend(entry.eventType());
+        return observation.observe(() -> {
+            repository.acquireChainLock(CHAIN_LOCK_KEY);
 
-        Optional<AuditRepository.ChainHead> head = repository.findHead();
-        long nextSeq = head.map(h -> h.seq() + 1L).orElse(1L);
-        String prevHash = head.map(AuditRepository.ChainHead::hash).orElse(AuditHash.GENESIS_PREV_HASH);
+            Optional<AuditRepository.ChainHead> head = repository.findHead();
+            long nextSeq = head.map(h -> h.seq() + 1L).orElse(1L);
+            String prevHash = head.map(AuditRepository.ChainHead::hash).orElse(AuditHash.GENESIS_PREV_HASH);
 
-        UUID id = UUID.randomUUID();
-        Instant occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        String detailsRaw = CanonicalHash.canonicalJson(entry.details());
+            UUID id = UUID.randomUUID();
+            Instant occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            String detailsRaw = CanonicalHash.canonicalJson(entry.details());
 
-        String hash = AuditHash.computeHash(
-                nextSeq,
-                id,
-                occurredAt,
-                entry.eventType(),
-                entry.agentId(),
-                entry.onBehalfOf(),
-                entry.sessionId(),
-                entry.correlationId(),
-                entry.tool(),
-                entry.argsHash(),
-                entry.decision(),
-                entry.risk(),
-                entry.ruleId(),
-                entry.policyVersion(),
-                entry.approvalId(),
-                entry.actor(),
-                detailsRaw,
-                prevHash);
+            String hash = AuditHash.computeHash(
+                    nextSeq,
+                    id,
+                    occurredAt,
+                    entry.eventType(),
+                    entry.agentId(),
+                    entry.onBehalfOf(),
+                    entry.sessionId(),
+                    entry.correlationId(),
+                    entry.tool(),
+                    entry.argsHash(),
+                    entry.decision(),
+                    entry.risk(),
+                    entry.ruleId(),
+                    entry.policyVersion(),
+                    entry.approvalId(),
+                    entry.actor(),
+                    detailsRaw,
+                    prevHash);
 
-        AuditRecord record = new AuditRecord(
-                nextSeq,
-                id,
-                occurredAt,
-                entry.eventType(),
-                entry.agentId(),
-                entry.onBehalfOf(),
-                entry.sessionId(),
-                entry.correlationId(),
-                entry.tool(),
-                entry.argsHash(),
-                entry.decision(),
-                entry.risk(),
-                entry.ruleId(),
-                entry.policyVersion(),
-                entry.approvalId(),
-                entry.actor(),
-                detailsRaw,
-                prevHash,
-                hash);
+            AuditRecord record = new AuditRecord(
+                    nextSeq,
+                    id,
+                    occurredAt,
+                    entry.eventType(),
+                    entry.agentId(),
+                    entry.onBehalfOf(),
+                    entry.sessionId(),
+                    entry.correlationId(),
+                    entry.tool(),
+                    entry.argsHash(),
+                    entry.decision(),
+                    entry.risk(),
+                    entry.ruleId(),
+                    entry.policyVersion(),
+                    entry.approvalId(),
+                    entry.actor(),
+                    detailsRaw,
+                    prevHash,
+                    hash);
 
-        repository.insert(record);
-        return record;
+            repository.insert(record);
+            return record;
+        });
     }
 }

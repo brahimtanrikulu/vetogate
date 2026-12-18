@@ -21,6 +21,7 @@
     <modules>
         <module>vetogate-fake-payments</module>
         <module>vetogate-fake-db</module>
+        <module>vetogate-demo-idp</module>
         <module>vetogate-ui</module>
         <module>vetogate-audit-cli</module>
         <module>vetogate-spring-boot-starter</module>

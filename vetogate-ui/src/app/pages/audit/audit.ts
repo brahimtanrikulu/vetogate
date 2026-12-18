@@ -48,6 +48,7 @@ const EVENT_TYPE_OPTIONS: readonly EventTypeOption[] = [
   { value: 'approval.rejected', label: 'Approval rejected' },
   { value: 'approval.expired', label: 'Approval expired' },
   { value: 'approval.executed', label: 'Approval executed' },
+  { value: 'approval.execution_unknown', label: 'Approval execution unknown' },
   { value: 'circuit.reset', label: 'Circuit breaker reset' },
   { value: 'budget.redis_failure_allowed', label: 'Budget Redis failure allowed' },
 ];
@@ -103,6 +104,7 @@ function resolveEventTone(eventType: string): EventBadgeTone {
       return 'green';
     case 'approval.requested':
     case 'approval.expired':
+    case 'approval.execution_unknown':
     case 'budget.redis_failure_allowed':
       return 'orange';
     case 'circuit.reset':

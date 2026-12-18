@@ -53,7 +53,7 @@ public record AuditEntry(
     /** Creates a builder pre-populated with identity and policy fields from an {@link Approval}. */
     public static Builder fromApproval(String eventType, Approval approval) {
         Objects.requireNonNull(approval, "approval");
-        return new Builder(eventType)
+        Builder builder = new Builder(eventType)
                 .agentId(approval.agentId())
                 .onBehalfOf(approval.onBehalfOf())
                 .sessionId(approval.sessionId())
@@ -62,6 +62,10 @@ public record AuditEntry(
                 .ruleId(approval.ruleId())
                 .policyVersion(approval.policyVersion())
                 .approvalId(approval.id());
+        if (approval.tenantId() != null) {
+            builder.detail("tenant", approval.tenantId());
+        }
+        return builder;
     }
 
     /** Fluent builder for {@link AuditEntry}. */
@@ -105,6 +109,9 @@ public record AuditEntry(
                 this.onBehalfOf = caller.onBehalfOf();
                 this.sessionId = caller.sessionId();
                 this.correlationId = caller.correlationId();
+                if (caller.tenantId() != null) {
+                    this.details.put("tenant", caller.tenantId());
+                }
             }
             return this;
         }

@@ -1,0 +1,11 @@
+{{- if not .Values.policy.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-policy" (include "vetogate.fullname" .) | quote }}
+  labels:
+    {{- include "vetogate.labels" . | nindent 4 }}
+data:
+  policy.yml: |
+{{- .Values.policy.inline | trim | nindent 4 }}
+{{- end }}

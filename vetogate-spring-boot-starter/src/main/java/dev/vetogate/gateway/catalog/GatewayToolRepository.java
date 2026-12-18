@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -21,12 +22,17 @@ import dev.vetogate.gateway.audit.AuditUnavailableException;
 import dev.vetogate.gateway.budget.BudgetDecision;
 import dev.vetogate.gateway.budget.BudgetService;
 import dev.vetogate.gateway.common.CanonicalHash;
+import dev.vetogate.gateway.observability.VetogateObservations;
+import dev.vetogate.gateway.pii.MaskedToolResult;
+import dev.vetogate.gateway.pii.PiiMasker;
 import dev.vetogate.gateway.policy.Decision;
 import dev.vetogate.gateway.policy.Effect;
-import dev.vetogate.gateway.policy.PolicyEngine;
+import dev.vetogate.gateway.policy.PolicyDecider;
 import dev.vetogate.gateway.policy.Risk;
 import dev.vetogate.gateway.security.CallerContext;
+import dev.vetogate.gateway.tenancy.TenancyProperties;
 import dev.vetogate.gateway.upstream.UpstreamInvoker;
+import io.micrometer.observation.Observation;
 import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.server.McpRequestContext;
 import io.modelcontextprotocol.modern.server.McpSyncResponse;
@@ -37,6 +43,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,7 +52,7 @@ import org.springframework.stereotype.Component;
  * Replaces Spring AI's default in-memory repository (which is
  * {@code @ConditionalOnMissingBean}). Every {@code tools/list} and {@code tools/call}
  * arrives here with the caller's context ({@link McpRequestContext}). Unauthenticated
- * requests are rejected; visibility and invocation decisions are enforced via {@link PolicyEngine}.
+ * requests are rejected; visibility and invocation decisions are enforced via {@link PolicyDecider}.
  * <p>
  * High-risk ({@link Risk#HIGH}) calls are routed into the human approval workflow
  * ({@link ApprovalService}). The virtual {@value #CHECK_APPROVAL_TOOL} tool is present in
@@ -79,7 +86,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private final UpstreamInvoker upstreamInvoker;
 
-    private final PolicyEngine policy;
+    private final PolicyDecider policy;
 
     private final ApprovalService approvals;
 
@@ -91,15 +98,25 @@ public class GatewayToolRepository implements McpSyncToolRepository {
 
     private final AuditProperties auditProperties;
 
+    private final PiiMasker piiMasker;
+
+    private final VetogateObservations observations;
+
+    private final TenancyProperties tenancyProperties;
+
+    @Autowired
     public GatewayToolRepository(
             UpstreamToolCatalog catalog,
             UpstreamInvoker upstreamInvoker,
-            PolicyEngine policy,
+            PolicyDecider policy,
             ApprovalService approvals,
             ApprovalProperties approvalProperties,
             BudgetService budgetService,
             AuditLog auditLog,
-            AuditProperties auditProperties) {
+            AuditProperties auditProperties,
+            PiiMasker piiMasker,
+            VetogateObservations observations,
+            TenancyProperties tenancyProperties) {
         this.catalog = catalog;
         this.upstreamInvoker = upstreamInvoker;
         this.policy = policy;
@@ -108,13 +125,68 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         this.budgetService = budgetService;
         this.auditLog = auditLog;
         this.auditProperties = auditProperties;
+        this.piiMasker = Objects.requireNonNull(piiMasker, "piiMasker");
+        this.observations = Objects.requireNonNull(observations, "observations");
+        this.tenancyProperties = Objects.requireNonNull(tenancyProperties, "tenancyProperties");
+    }
+
+    public GatewayToolRepository(
+            UpstreamToolCatalog catalog,
+            UpstreamInvoker upstreamInvoker,
+            PolicyDecider policy,
+            ApprovalService approvals,
+            ApprovalProperties approvalProperties,
+            BudgetService budgetService,
+            AuditLog auditLog,
+            AuditProperties auditProperties,
+            PiiMasker piiMasker,
+            VetogateObservations observations) {
+        this(catalog, upstreamInvoker, policy, approvals, approvalProperties, budgetService, auditLog,
+                auditProperties, piiMasker, observations, TenancyProperties.disabled());
+    }
+
+    public GatewayToolRepository(
+            UpstreamToolCatalog catalog,
+            UpstreamInvoker upstreamInvoker,
+            PolicyDecider policy,
+            ApprovalService approvals,
+            ApprovalProperties approvalProperties,
+            BudgetService budgetService,
+            AuditLog auditLog,
+            AuditProperties auditProperties,
+            PiiMasker piiMasker) {
+        this(catalog, upstreamInvoker, policy, approvals, approvalProperties, budgetService, auditLog,
+                auditProperties, piiMasker, VetogateObservations.noop());
+    }
+
+    public GatewayToolRepository(
+            UpstreamToolCatalog catalog,
+            UpstreamInvoker upstreamInvoker,
+            PolicyDecider policy,
+            ApprovalService approvals,
+            ApprovalProperties approvalProperties,
+            BudgetService budgetService,
+            AuditLog auditLog,
+            AuditProperties auditProperties) {
+        this(catalog, upstreamInvoker, policy, approvals, approvalProperties, budgetService, auditLog,
+                auditProperties, PiiMasker.disabled(), VetogateObservations.noop());
     }
 
     @Override
     public ToolsPage list(McpRequestContext context, String cursor) {
         CallerContext caller = CallerContext.require(context);
+        List<McpSchema.Tool> candidates;
+        if (tenancyProperties.enabled()) {
+            List<String> allowedUpstreams = tenancyProperties.tenant(caller.tenantId())
+                    .map(TenancyProperties.Tenant::upstreams)
+                    .orElse(List.of());
+            candidates = catalog.allForUpstreams(allowedUpstreams);
+        }
+        else {
+            candidates = catalog.all();
+        }
         List<McpSchema.Tool> visible = new ArrayList<>();
-        for (McpSchema.Tool tool : catalog.all()) {
+        for (McpSchema.Tool tool : candidates) {
             if (policy.isVisible(caller, tool.name())) {
                 visible.add(tool);
             }
@@ -130,6 +202,12 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             return McpSyncTool.of(CHECK_APPROVAL_DEFINITION,
                     (ctx, request) -> McpSyncResponse.result(handleCheckApproval(CallerContext.require(ctx), request)));
         }
+        if (tenancyProperties.enabled()) {
+            String upstream = UpstreamToolCatalog.upstreamOf(name);
+            if (upstream == null || !tenancyProperties.allowsUpstream(caller.tenantId(), upstream)) {
+                return null;
+            }
+        }
         if (!policy.isVisible(caller, name)) {
             return null;
         }
@@ -143,9 +221,19 @@ public class GatewayToolRepository implements McpSyncToolRepository {
     private McpSchema.CallToolOutcome handle(CallerContext caller, UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request) {
         String toolName = entry.definition().name();
+        Observation observation = observations.toolCall(toolName, entry.upstream(), caller);
+        return observation.observe(() -> handleObserved(caller, entry, request, observation));
+    }
+
+    private McpSchema.CallToolOutcome handleObserved(CallerContext caller, UpstreamToolCatalog.Entry entry,
+            McpSchema.CallToolRequest request, Observation observation) {
+        String toolName = entry.definition().name();
         String argsHash = CanonicalHash.sha256Json(request.arguments() == null ? Map.of() : request.arguments());
-        Decision decision = policy.evaluate(caller, toolName, request.arguments(),
-                entry.definition().annotations(), entry.pinFloor());
+        Decision decision = evaluatePolicy(caller, entry, request);
+        VetogateObservations.lowIfPresent(observation, VetogateObservations.KEY_RISK, decision.risk().name());
+        VetogateObservations.highIfPresent(observation, VetogateObservations.KEY_RULE, decision.ruleId());
+        VetogateObservations.highIfPresent(observation, VetogateObservations.KEY_POLICY_VERSION,
+                decision.policyVersion());
         String ruleLabel = decision.ruleId() == null ? "none" : decision.ruleId();
 
         log.info("tools/call {} agent={} on_behalf_of={} session={} correlation={} decision={} risk={} rule={} policy={}",
@@ -153,6 +241,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 decision.effect(), decision.risk(), ruleLabel, decision.policyVersion());
 
         if (decision.effect() == Effect.DENY) {
+            observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION, VetogateObservations.DECISION_DENY);
             log.info("Call denied by policy: tool={} rule={} reason={} correlation={}",
                     toolName, ruleLabel, decision.reason(), caller.correlationId());
             appendQuietly(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_DENIED, caller)
@@ -171,6 +260,8 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         BudgetDecision budgetDecision = budgetService.checkAndConsume(
                 caller, toolName, request.arguments(), request.meta());
         if (!(budgetDecision instanceof BudgetDecision.Allowed allowed)) {
+            observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                    VetogateObservations.DECISION_BUDGET_REJECTED);
             appendQuietly(budgetRejectedAuditEntry(caller, toolName, argsHash, decision, budgetDecision));
             return budgetRejectionResult(caller, toolName, budgetDecision);
         }
@@ -185,12 +276,14 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                     .detail("mode", "allow")
                     .build());
             if (!recorded) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                        VetogateObservations.DECISION_AUDIT_UNAVAILABLE);
                 return auditUnavailableResult();
             }
         }
 
         if (decision.risk() == Risk.HIGH) {
-            return handleHighRisk(caller, entry, request, decision);
+            return handleHighRisk(caller, entry, request, decision, observation);
         }
         if (decision.risk() == Risk.MEDIUM) {
             log.warn("Forwarding medium-risk call: tool={} agent={} rule={} correlation={}",
@@ -205,8 +298,11 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 .policyVersion(decision.policyVersion())
                 .build());
         if (!recorded) {
+            observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                    VetogateObservations.DECISION_AUDIT_UNAVAILABLE);
             return auditUnavailableResult();
         }
+        observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION, VetogateObservations.DECISION_ALLOW);
         long startNanos = System.nanoTime();
         McpSchema.CallToolOutcome outcome;
         try {
@@ -230,7 +326,14 @@ public class GatewayToolRepository implements McpSyncToolRepository {
         boolean isError = outcome instanceof McpSchema.CallToolResult callResult
                 && Boolean.TRUE.equals(callResult.isError());
         String resultHash = CanonicalHash.sha256Json(outcome);
-        appendQuietly(AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_COMPLETED, caller)
+        McpSchema.CallToolOutcome returnedOutcome = outcome;
+        Map<String, Integer> piiCounts = Map.of();
+        if (outcome instanceof McpSchema.CallToolResult callResult && piiMasker.appliesTo(toolName)) {
+            MaskedToolResult masked = piiMasker.maskResult(callResult);
+            returnedOutcome = masked.result();
+            piiCounts = masked.counts();
+        }
+        AuditEntry.Builder completedAudit = AuditEntry.fromCaller(AuditEventTypes.TOOL_CALL_COMPLETED, caller)
                 .tool(toolName)
                 .argsHash(argsHash)
                 .decision(Effect.ALLOW.name())
@@ -239,9 +342,30 @@ public class GatewayToolRepository implements McpSyncToolRepository {
                 .policyVersion(decision.policyVersion())
                 .detail("is_error", isError)
                 .detail("duration_ms", durationMs)
-                .detail("result_hash", resultHash)
-                .build());
-        return outcome;
+                .detail("result_hash", resultHash);
+        if (!piiCounts.isEmpty()) {
+            completedAudit.detail("pii_masked", piiCounts);
+        }
+        appendQuietly(completedAudit.build());
+        return returnedOutcome;
+    }
+
+    private Decision evaluatePolicy(CallerContext caller, UpstreamToolCatalog.Entry entry,
+            McpSchema.CallToolRequest request) {
+        String toolName = entry.definition().name();
+        Observation policyObservation = observations.policyEvaluate(toolName);
+        return policyObservation.observe(() -> {
+            Decision decision = policy.evaluate(caller, toolName, request.arguments(),
+                    entry.definition().annotations(), entry.pinFloor());
+            VetogateObservations.lowIfPresent(policyObservation, VetogateObservations.KEY_DECISION,
+                    decision.effect().name());
+            VetogateObservations.lowIfPresent(policyObservation, VetogateObservations.KEY_RISK,
+                    decision.risk().name());
+            VetogateObservations.highIfPresent(policyObservation, VetogateObservations.KEY_RULE, decision.ruleId());
+            VetogateObservations.highIfPresent(policyObservation, VetogateObservations.KEY_POLICY_VERSION,
+                    decision.policyVersion());
+            return decision;
+        });
     }
 
     /** Opens a PENDING approval record for a HIGH-risk call, waits synchronously briefly, and returns PENDING if undecided. */
@@ -249,42 +373,70 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             CallerContext caller,
             UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request,
-            Decision decision) {
+            Decision decision,
+            Observation toolCallObservation) {
         Approval created;
         try {
             created = approvals.create(caller, entry, request.arguments(), decision);
         }
         catch (AuditUnavailableException e) {
+            toolCallObservation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                    VetogateObservations.DECISION_AUDIT_UNAVAILABLE);
+            toolCallObservation.error(e);
             return auditUnavailableResult();
         }
-        Duration syncWait = approvalProperties.syncWait();
-        long deadlineNanos = System.nanoTime() + syncWait.toNanos();
+        VetogateObservations.highIfPresent(toolCallObservation, VetogateObservations.KEY_APPROVAL_ID,
+                created.id().toString());
 
-        Approval current = created;
-        while (System.nanoTime() < deadlineNanos) {
-            long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
-            if (remainingMs <= 0) {
-                break;
-            }
-            try {
-                Thread.sleep(Math.min(SYNC_WAIT_POLL_MS, remainingMs));
-            }
-            catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-            current = approvals.findOptional(created.id()).orElse(current);
-            if (current.status() == ApprovalStatus.APPROVED) {
-                return approvals.executeOnce(current, caller);
-            }
-            if (current.status() == ApprovalStatus.REJECTED) {
-                return rejectedResult(current);
-            }
-            if (current.status() == ApprovalStatus.EXPIRED) {
-                return expiredResult(current);
-            }
+        Approval current = waitForApprovalDecision(created);
+        if (current.status() == ApprovalStatus.APPROVED) {
+            toolCallObservation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                    ApprovalStatus.APPROVED.name());
+            return maskForAgent(current.tool(), approvals.executeOnce(current, caller));
         }
+        if (current.status() == ApprovalStatus.REJECTED) {
+            toolCallObservation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                    ApprovalStatus.REJECTED.name());
+            return rejectedResult(current);
+        }
+        if (current.status() == ApprovalStatus.EXPIRED) {
+            toolCallObservation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                    ApprovalStatus.EXPIRED.name());
+            return expiredResult(current);
+        }
+        toolCallObservation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                VetogateObservations.DECISION_PENDING);
         return pendingErrorResult(current);
+    }
+
+    private Approval waitForApprovalDecision(Approval created) {
+        Observation waitObservation = observations.approvalWait(created.tool(), created.id());
+        return waitObservation.observe(() -> {
+            Duration syncWait = approvalProperties.syncWait();
+            long deadlineNanos = System.nanoTime() + syncWait.toNanos();
+
+            Approval current = created;
+            while (System.nanoTime() < deadlineNanos) {
+                long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+                if (remainingMs <= 0) {
+                    break;
+                }
+                try {
+                    Thread.sleep(Math.min(SYNC_WAIT_POLL_MS, remainingMs));
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                current = approvals.findOptional(created.id()).orElse(current);
+                if (current.status() != ApprovalStatus.PENDING) {
+                    break;
+                }
+            }
+            VetogateObservations.lowIfPresent(waitObservation, VetogateObservations.KEY_DECISION,
+                    current.status().name());
+            return current;
+        });
     }
 
     /**
@@ -292,24 +444,55 @@ public class GatewayToolRepository implements McpSyncToolRepository {
      * Exempt from budget and loop checks so agents can poll pending approvals repeatedly.
      */
     private McpSchema.CallToolResult handleCheckApproval(CallerContext caller, McpSchema.CallToolRequest request) {
-        UUID approvalId = parseApprovalId(request.arguments());
-        if (approvalId == null) {
-            return errorResult("Approval not found");
-        }
-        Approval approval = approvals.findOptional(approvalId).orElse(null);
-        // Do not leak the existence of another caller's approval.
-        if (approval == null || !caller.agentId().equals(approval.agentId())) {
-            return errorResult("Approval not found");
-        }
+        Observation observation = observations.toolCall(CHECK_APPROVAL_TOOL, "gateway", caller);
+        return observation.observe(() -> {
+            UUID approvalId = parseApprovalId(request.arguments());
+            if (approvalId == null) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                        VetogateObservations.DECISION_DENY);
+                return errorResult("Approval not found");
+            }
+            Approval approval = approvals.findOptional(approvalId).orElse(null);
+            // Do not leak the existence of another caller's or another tenant's approval.
+            if (approval == null
+                    || !caller.agentId().equals(approval.agentId())
+                    || !Objects.equals(caller.tenantId(), approval.tenantId())) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                        VetogateObservations.DECISION_DENY);
+                return errorResult("Approval not found");
+            }
 
-        return switch (approval.status()) {
-            case APPROVED -> approvals.executeOnce(approval, caller);
-            case REJECTED -> rejectedResult(approval);
-            case EXPIRED -> expiredResult(approval);
-            case PENDING -> !approval.expiresAt().isAfter(approvals.now())
-                    ? expiredResult(approval)
-                    : pendingStatusResult(approval);
-        };
+            VetogateObservations.highIfPresent(observation, VetogateObservations.KEY_APPROVAL_ID,
+                    approval.id().toString());
+            VetogateObservations.lowIfPresent(observation, VetogateObservations.KEY_RISK, Risk.HIGH.name());
+            return switch (approval.status()) {
+                case APPROVED -> {
+                    observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                            ApprovalStatus.APPROVED.name());
+                    yield maskForAgent(approval.tool(), approvals.executeOnce(approval, caller));
+                }
+                case REJECTED -> {
+                    observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                            ApprovalStatus.REJECTED.name());
+                    yield rejectedResult(approval);
+                }
+                case EXPIRED -> {
+                    observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                            ApprovalStatus.EXPIRED.name());
+                    yield expiredResult(approval);
+                }
+                case PENDING -> {
+                    boolean expired = !approval.expiresAt().isAfter(approvals.now());
+                    observation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,
+                            expired ? ApprovalStatus.EXPIRED.name() : VetogateObservations.DECISION_PENDING);
+                    yield expired ? expiredResult(approval) : pendingStatusResult(approval);
+                }
+            };
+        });
+    }
+
+    private McpSchema.CallToolResult maskForAgent(String toolName, McpSchema.CallToolResult result) {
+        return piiMasker.appliesTo(toolName) ? piiMasker.mask(result) : result;
     }
 
     private static UUID parseApprovalId(Map<String, Object> arguments) {

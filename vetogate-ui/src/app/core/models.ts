@@ -1,6 +1,6 @@
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 
-export type ExecutionState = 'NOT_STARTED' | 'RUNNING' | 'DONE';
+export type ExecutionState = 'NOT_STARTED' | 'RUNNING' | 'DONE' | 'UNKNOWN';
 
 export interface McpTextContent {
   readonly type: 'text';
@@ -44,8 +44,15 @@ export interface Approval {
   readonly version: number;
 }
 
+export interface OidcConfig {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly scope: string;
+}
+
 export interface UiConfig {
   readonly devLogin: boolean;
+  readonly oidc: OidcConfig | null;
 }
 
 export interface DevTokenResponse {
@@ -69,6 +76,7 @@ export type AuditEventType =
   | 'approval.rejected'
   | 'approval.expired'
   | 'approval.executed'
+  | 'approval.execution_unknown'
   | 'circuit.reset'
   | 'budget.redis_failure_allowed';
 

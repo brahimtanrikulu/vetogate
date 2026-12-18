@@ -13,6 +13,11 @@ vetogate:
     gateway-url: http://localhost:8080/mcp
     # Matches the key in the gateway's dev profile. Local development only.
     dev-hmac-secret: dev-only-hmac-secret-do-not-use-in-prod-0123
+    # Optional OAuth 2.0 client_credentials mode; when token-uri is set, tokens are fetched from
+    # the identity provider instead of signing local HS256 dev tokens.
+    token-uri:
+    client-id:
+    client-secret:
     agent-id: demo-agent
     on-behalf-of: ayse
     # Skip individual demo steps when focusing on a single scenario.

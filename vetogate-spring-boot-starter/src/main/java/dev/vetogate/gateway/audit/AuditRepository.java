@@ -170,6 +170,10 @@ public class AuditRepository {
             sql.append(" and seq < :beforeSeq");
             params.put("beforeSeq", query.beforeSeq());
         }
+        if (query.tenant() != null) {
+            sql.append(" and (cast(details as jsonb) ->> 'tenant') = :tenant");
+            params.put("tenant", query.tenant());
+        }
         sql.append(" order by seq desc limit :limitPlusOne");
         params.put("limitPlusOne", query.limit() + 1);
 

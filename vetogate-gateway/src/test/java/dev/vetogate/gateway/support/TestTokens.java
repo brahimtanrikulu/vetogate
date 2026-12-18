@@ -53,6 +53,67 @@ public final class TestTokens {
         return token(SECRET, claims -> claims.subject(sub).claim("scope", "vetogate:audit"));
     }
 
+    /** Agent token scoped to {@code tenant} (omits the {@code tenant} claim when {@code tenant} is {@code null}). */
+    public static String agentForTenant(String agentId, String onBehalfOf, String tenant) {
+        return agentForTenant(agentId, onBehalfOf, tenant, null);
+    }
+
+    /** Agent token scoped to {@code tenant} with an optional fixed {@code sid} session claim. */
+    public static String agentForTenant(String agentId, String onBehalfOf, String tenant, String sessionId) {
+        return token(SECRET, claims -> {
+            claims.subject(agentId);
+            if (onBehalfOf != null) {
+                claims.claim("on_behalf_of", onBehalfOf);
+            }
+            if (tenant != null) {
+                claims.claim("tenant", tenant);
+            }
+            if (sessionId != null) {
+                claims.claim("sid", sessionId);
+            }
+        });
+    }
+
+    /** Approver token scoped to {@code tenant}: {@code scope: vetogate:approve}. */
+    public static String approverForTenant(String sub, String tenant) {
+        return token(SECRET, claims -> {
+            claims.subject(sub).claim("scope", "vetogate:approve");
+            if (tenant != null) {
+                claims.claim("tenant", tenant);
+            }
+        });
+    }
+
+    /** Admin token scoped to {@code tenant}: {@code scope: vetogate:admin}. */
+    public static String adminForTenant(String sub, String tenant) {
+        return token(SECRET, claims -> {
+            claims.subject(sub).claim("scope", "vetogate:admin");
+            if (tenant != null) {
+                claims.claim("tenant", tenant);
+            }
+        });
+    }
+
+    /** Auditor token scoped to {@code tenant}: {@code scope: vetogate:audit}. */
+    public static String auditorForTenant(String sub, String tenant) {
+        return token(SECRET, claims -> {
+            claims.subject(sub).claim("scope", "vetogate:audit");
+            if (tenant != null) {
+                claims.claim("tenant", tenant);
+            }
+        });
+    }
+
+    /** Auditor + admin token scoped to {@code tenant}: {@code scope: vetogate:audit vetogate:admin}. */
+    public static String auditorAdminForTenant(String sub, String tenant) {
+        return token(SECRET, claims -> {
+            claims.subject(sub).claim("scope", "vetogate:audit vetogate:admin");
+            if (tenant != null) {
+                claims.claim("tenant", tenant);
+            }
+        });
+    }
+
     public static String token(String secret, Consumer<JwtClaimsSet.Builder> customizer) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()

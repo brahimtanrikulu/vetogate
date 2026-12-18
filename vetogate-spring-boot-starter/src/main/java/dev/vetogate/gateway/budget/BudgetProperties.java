@@ -3,6 +3,7 @@ package dev.vetogate.gateway.budget;
 import java.time.Duration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -10,7 +11,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param enabled        if {@code false}, budget and loop breaker are completely disabled and Redis is not called
  * @param onRedisFailure fail-closed ({@code deny}) or fail-open ({@code allow}) when Redis is unreachable
- * @param window         fixed budget window duration
+ * @param window         budget window duration
+ * @param windowMode     call-limit window algorithm ({@code fixed} or {@code sliding}); token and duration limits
+ *                       always use fixed windows
  * @param limits         metric limits for session, agent, and user scopes
  * @param loop           loop detection and circuit breaker settings
  */
@@ -19,18 +22,31 @@ public record BudgetProperties(
         @DefaultValue("true") boolean enabled,
         @DefaultValue("deny") RedisFailureMode onRedisFailure,
         @DefaultValue("1h") Duration window,
+        @DefaultValue("fixed") WindowMode windowMode,
         @DefaultValue Limits limits,
         @DefaultValue Loop loop) {
 
+    @ConstructorBinding
     public BudgetProperties {
         onRedisFailure = onRedisFailure == null ? RedisFailureMode.DENY : onRedisFailure;
         window = window == null ? Duration.ofHours(1) : window;
+        windowMode = windowMode == null ? WindowMode.FIXED : windowMode;
         limits = limits == null ? Limits.defaults() : limits;
         loop = loop == null ? Loop.defaults() : loop;
 
         if (window.isZero() || window.isNegative() || window.toMillis() <= 0) {
             throw new IllegalArgumentException("vetogate.budget.window must be at least 1ms");
         }
+    }
+
+    /** Convenience constructor using the default {@link WindowMode#FIXED}. */
+    public BudgetProperties(
+            boolean enabled,
+            RedisFailureMode onRedisFailure,
+            Duration window,
+            Limits limits,
+            Loop loop) {
+        this(enabled, onRedisFailure, window, WindowMode.FIXED, limits, loop);
     }
 
     /**

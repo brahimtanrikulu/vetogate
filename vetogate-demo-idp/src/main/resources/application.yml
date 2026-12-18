@@ -1,0 +1,53 @@
+# Local-only demo identity provider configuration.
+# All client secrets and user credentials are public demo values; NEVER use in production.
+
+server:
+  port: 9000
+
+spring:
+  application:
+    name: vetogate-demo-idp
+  security:
+    oauth2:
+      authorizationserver:
+        # Fixed issuer so tokens fetched via a Docker hostname (e.g. http://idp:9000) still carry http://localhost:9000.
+        issuer: ${VETOGATE_IDP_ISSUER:http://localhost:9000}
+        client:
+          vetogate-ui:
+            registration:
+              client-id: vetogate-ui
+              client-authentication-methods:
+                - none
+              authorization-grant-types:
+                - authorization_code
+              redirect-uris:
+                - ${VETOGATE_IDP_UI_REDIRECT:http://localhost:8080/approvals/callback}
+              scopes:
+                - openid
+                - vetogate:approve
+                - vetogate:audit
+                - vetogate:admin
+            require-proof-key: true
+            require-authorization-consent: false
+            token:
+              access-token-time-to-live: 30m
+          demo-agent:
+            registration:
+              client-id: demo-agent
+              # Public demo client secret; NEVER use in production.
+              client-secret: "{noop}demo-agent-secret"
+              client-authentication-methods:
+                - client_secret_basic
+              authorization-grant-types:
+                - client_credentials
+              scopes:
+                - vetogate:agent
+
+vetogate:
+  idp:
+    allowed-origins: http://localhost:8080
+    agent-on-behalf-of: ayse
+
+logging:
+  level:
+    root: info

@@ -6,6 +6,36 @@
     </p>
   </header>
 
+  @if (oidcConfig()) {
+    <article class="glass-card login-card" aria-labelledby="sso-login-heading">
+      <div class="login-card__header">
+        <h2 id="sso-login-heading" class="login-card__title">Single sign-on</h2>
+      </div>
+      <p class="login-card__hint">
+        Sign in with your organization's identity provider.
+      </p>
+
+      @if (oidcError(); as errorText) {
+        <div class="alert alert--error" role="alert" aria-live="polite">
+          {{ errorText }}
+        </div>
+      }
+
+      <button
+        type="button"
+        class="btn btn--primary login-form__submit"
+        [disabled]="oidcStarting()"
+        (click)="onSsoSignIn()"
+      >
+        @if (oidcStarting()) {
+          Redirecting…
+        } @else {
+          Sign in with SSO
+        }
+      </button>
+    </article>
+  }
+
   @if (devLogin()) {
     <article class="glass-card login-card" aria-labelledby="dev-login-heading">
       <div class="login-card__header">

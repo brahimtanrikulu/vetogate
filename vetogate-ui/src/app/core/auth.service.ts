@@ -1,9 +1,12 @@
 import { Injectable, computed, signal } from '@angular/core';
 
+export const DEFAULT_TENANT_CLAIM = 'tenant';
+
 export interface JwtClaims {
   readonly sub: string;
   readonly exp: number;
   readonly scopes: readonly string[];
+  readonly tenant?: string | null;
 }
 
 export type TokenValidationResult =
@@ -11,6 +14,7 @@ export type TokenValidationResult =
   | { readonly ok: false; readonly error: string };
 
 const STORAGE_KEY = 'vetogate.auth.token';
+const OIDC_PENDING_STORAGE_KEY = 'vetogate.oidc.pending';
 const BASE64URL_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
 
@@ -25,7 +29,14 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
   if (trimmed.includes('\\') || CONTROL_CHARS.test(trimmed)) {
     return '/';
   }
-  if (trimmed === '/login' || trimmed.startsWith('/login?') || trimmed.startsWith('/login/')) {
+  if (
+    trimmed === '/login' ||
+    trimmed.startsWith('/login?') ||
+    trimmed.startsWith('/login/') ||
+    trimmed === '/callback' ||
+    trimmed.startsWith('/callback?') ||
+    trimmed.startsWith('/callback/')
+  ) {
     return '/';
   }
   try {
@@ -87,7 +98,20 @@ function extractScopes(payload: Record<string, unknown>): readonly string[] {
   return [];
 }
 
-export function parseAndValidateJwt(rawToken: string, nowMs: number = Date.now()): TokenValidationResult {
+function extractTenant(payload: Record<string, unknown>, claimName: string): string | null {
+  const raw = payload[claimName];
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function parseAndValidateJwt(
+  rawToken: string,
+  nowMs: number = Date.now(),
+  tenantClaim: string = DEFAULT_TENANT_CLAIM,
+): TokenValidationResult {
   const token = rawToken.trim();
   if (token.length === 0) {
     return { ok: false, error: 'Token cannot be empty.' };
@@ -135,6 +159,7 @@ export function parseAndValidateJwt(rawToken: string, nowMs: number = Date.now()
       sub: sub.trim(),
       exp,
       scopes: extractScopes(payload),
+      tenant: extractTenant(payload, tenantClaim),
     },
   };
 }
@@ -147,6 +172,7 @@ export class AuthService {
   readonly token = this.tokenSignal.asReadonly();
   readonly claims = this.claimsSignal.asReadonly();
   readonly subject = computed(() => this.claimsSignal()?.sub ?? null);
+  readonly tenant = computed(() => this.claimsSignal()?.tenant ?? null);
   readonly scopes = computed(() => this.claimsSignal()?.scopes ?? []);
   readonly hasApproveScope = computed(() => this.scopes().includes('vetogate:approve'));
   readonly hasAuditScope = computed(() => this.scopes().includes('vetogate:audit'));
@@ -187,6 +213,7 @@ export class AuthService {
 
   logout(): void {
     this.clearStorage();
+    this.clearOidcPending();
     this.tokenSignal.set(null);
     this.claimsSignal.set(null);
   }
@@ -224,6 +251,14 @@ export class AuthService {
   private clearStorage(): void {
     try {
       globalThis.sessionStorage?.removeItem(STORAGE_KEY);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
+  }
+
+  private clearOidcPending(): void {
+    try {
+      globalThis.sessionStorage?.removeItem(OIDC_PENDING_STORAGE_KEY);
     } catch {
       // sessionStorage may be unavailable in restricted contexts
     }

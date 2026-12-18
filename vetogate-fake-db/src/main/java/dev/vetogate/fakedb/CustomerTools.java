@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 public class CustomerTools {
 
     private final Map<String, String> customers = new ConcurrentHashMap<>(Map.of(
-            "C-1", "Demo Customer One, segment: retail",
-            "C-2", "Demo Customer Two, segment: corporate"));
+            "C-1", "Demo Customer One, segment: retail, email: one@example.com, phone: +90 532 000 00 01, iban: TR330006100519786457841326",
+            "C-2", "Demo Customer Two, segment: corporate, email: billing@corp.example, phone: +44 20 7946 0000"));
 
     private final Map<String, String> tickets = Map.of(
             "T-1001", """

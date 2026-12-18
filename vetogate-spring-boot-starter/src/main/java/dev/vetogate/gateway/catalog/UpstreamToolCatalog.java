@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -80,6 +81,30 @@ public class UpstreamToolCatalog {
         upstreams.all().keySet().forEach(upstream ->
                 entries(upstream).values().forEach(entry -> tools.add(entry.definition())));
         return tools;
+    }
+
+    /** All upstream tools belonging to the given allowed upstream names, ordered by upstream. */
+    public List<McpSchema.Tool> allForUpstreams(Collection<String> allowedUpstreams) {
+        if (allowedUpstreams == null || allowedUpstreams.isEmpty()) {
+            return List.of();
+        }
+        Set<String> allowed = Set.copyOf(allowedUpstreams);
+        List<McpSchema.Tool> tools = new ArrayList<>();
+        upstreams.all().keySet().forEach(upstream -> {
+            if (allowed.contains(upstream)) {
+                entries(upstream).values().forEach(entry -> tools.add(entry.definition()));
+            }
+        });
+        return tools;
+    }
+
+    /** Extracts the upstream namespace from a catalog tool name ({@code upstream.tool}), or {@code null}. */
+    public static String upstreamOf(String catalogName) {
+        if (catalogName == null) {
+            return null;
+        }
+        int dot = catalogName.indexOf(SEPARATOR);
+        return dot > 0 ? catalogName.substring(0, dot) : null;
     }
 
     /** Finds a single tool by catalog name, or empty if absent. */
