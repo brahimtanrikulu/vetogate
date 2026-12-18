@@ -78,7 +78,7 @@ class BudgetClusterAndSlidingWindowTest {
                 Map.of(BudgetService.TOKEN_META_KEY, 25)))
                 .isInstanceOf(BudgetDecision.Allowed.class);
 
-        // 2) Second call rejected on user scope, triggering rollback of session + agent scopes.
+        // 2) Second call rejected on user scope inside the single tenant-sharded budget call.
         assertThat(singleTenant.checkAndConsume(caller, "payments.get_balance", Map.of("i", 2),
                 Map.of(BudgetService.TOKEN_META_KEY, 25)))
                 .isInstanceOf(BudgetDecision.BudgetExceeded.class);
@@ -101,6 +101,22 @@ class BudgetClusterAndSlidingWindowTest {
                 "acme");
         assertThat(multiTenant.checkAndConsume(tenantCaller, "payments.get_balance", Map.of("i", 1), null))
                 .isInstanceOf(BudgetDecision.Allowed.class);
+
+        // 5) Scope sharding: one slot per scope, including the rollback after a user-scope rejection.
+        BudgetProperties scopeProps = new BudgetProperties(
+                true, RedisFailureMode.DENY, Duration.ofHours(1), WindowMode.SLIDING, KeySharding.SCOPE,
+                props.limits(), props.loop());
+        BudgetService scopeSharded = new BudgetService(scopeProps, recordingRedis, JSON, Optional.empty());
+        CallerContext scopeCaller = new CallerContext(
+                "scope-agent-" + UUID.randomUUID(),
+                "scope-user-" + UUID.randomUUID(),
+                "scope-sess-" + UUID.randomUUID(),
+                "corr-3");
+        assertThat(scopeSharded.checkAndConsume(scopeCaller, "payments.get_balance", Map.of("i", 1), null))
+                .isInstanceOf(BudgetDecision.Allowed.class);
+        assertThat(scopeSharded.checkAndConsume(scopeCaller, "payments.get_balance", Map.of("i", 2), null))
+                .isInstanceOf(BudgetDecision.BudgetExceeded.class);
+        scopeSharded.recordDuration(scopeCaller, 7L);
 
         List<List<String>> invocations = recordingRedis.recordedKeys();
         assertThat(invocations).isNotEmpty();
