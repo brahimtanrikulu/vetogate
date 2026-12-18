@@ -221,7 +221,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
     private McpSchema.CallToolOutcome handle(CallerContext caller, UpstreamToolCatalog.Entry entry,
             McpSchema.CallToolRequest request) {
         String toolName = entry.definition().name();
-        Observation observation = observations.toolCall(toolName, entry.upstream(), caller);
+        Observation observation = observations.toolCall(toolName, entry.upstream(), caller, request.meta());
         return observation.observe(() -> handleObserved(caller, entry, request, observation));
     }
 
@@ -450,7 +450,7 @@ public class GatewayToolRepository implements McpSyncToolRepository {
      * Exempt from budget and loop checks so agents can poll pending approvals repeatedly.
      */
     private McpSchema.CallToolResult handleCheckApproval(CallerContext caller, McpSchema.CallToolRequest request) {
-        Observation observation = observations.toolCall(CHECK_APPROVAL_TOOL, "gateway", caller);
+        Observation observation = observations.toolCall(CHECK_APPROVAL_TOOL, "gateway", caller, request.meta());
         return observation.observe(() -> {
             UUID approvalId = parseApprovalId(request.arguments());
             if (approvalId == null) {

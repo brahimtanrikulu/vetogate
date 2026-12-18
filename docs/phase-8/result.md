@@ -92,9 +92,9 @@ Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyag
 ## Known gaps
 
 - **Helm chart** has not been installed on a real Kubernetes cluster.
-- **Tracing:** trace context reaches upstreams (HTTP headers and `_meta`) only when tracing export
-  is on (`otel` profile). A `traceparent` the agent sends only in `_meta`, not as a header, does
-  not become the parent of the gateway's spans.
+- **Tracing:** trace context is read and passed on (HTTP headers and `_meta`) only when tracing
+  export is on (`otel` profile). When the agent sends its trace only in `_meta`, the HTTP server
+  span stays in a separate trace (the tool-call span and its children join the agent's trace).
 - **Budgets:** with the default `key-sharding: tenant`, all budget traffic of one tenant goes to
   one Redis Cluster shard. `key-sharding: scope` spreads it, but then scopes are checked in
   separate scripts with rollback (not atomic across scopes).

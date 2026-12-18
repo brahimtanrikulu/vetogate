@@ -54,9 +54,12 @@ with a marker value passed as an argument.
   transport, so stdio upstreams can join the trace. MCP 2026-07-28 reserves the `_meta` keys
   `traceparent`, `tracestate` and `baggage` for OpenTelemetry (SEP-414); the gateway sets only the
   first two, from its own upstream-call span. The agent's `_meta` is not forwarded.
-- An incoming trace is continued only from HTTP headers. A `traceparent` the agent puts in
-  `_meta` instead is not used as the parent: the gateway's server span is created by the HTTP
-  layer before the MCP request is read.
+- **An incoming trace is also continued from `_meta`** (added 19 December 2026). OpenTelemetry
+  MCP instrumentations put `traceparent` in `_meta`, not in a header. When `_meta` carries a valid
+  W3C `traceparent` for another trace than the current span, the `vetogate.tool.call` observation
+  is created as a receiver (server) observation with that remote parent, so it and its child spans
+  join the agent's trace. The HTTP server span stays in its own trace. All-zero IDs, malformed
+  values and baggage are ignored; nothing is done when W3C propagation is not active.
 - Spring Boot sets up propagation only when tracing export is on. With the default
   `management.tracing.export.enabled=false` the gateway neither continues an incoming trace nor
   passes one on; the `otel` profile turns both on. The starter's dependency on
