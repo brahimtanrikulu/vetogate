@@ -149,7 +149,7 @@ Running the modules without Docker images (three terminals, after `./mvnw instal
 <dependency>
     <groupId>dev.vetogate</groupId>
     <artifactId>vetogate-spring-boot-starter</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 
@@ -270,6 +270,6 @@ docs/
 🚧 **Early development.** Phases 0–6 are done: authenticated unified catalog, YAML policy,
 schema pinning, durable human approval with a review screen, budgets and loop breaker, a
 hash-chained audit log with an independent verifier, a one-command demo with an end-to-end
-prompt-injection scenario, and an embeddable Spring Boot starter. Release notes:
-[CHANGELOG.md](CHANGELOG.md); the first release is prepared but not published.
+prompt-injection scenario, and an embeddable Spring Boot starter. First version: tag `v0.1.0`,
+release notes in [CHANGELOG.md](CHANGELOG.md).
 Not yet suitable for production use.
