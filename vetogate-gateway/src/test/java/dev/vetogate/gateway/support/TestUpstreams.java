@@ -26,8 +26,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class TestUpstreams {
 
     /**
-     * Fake servers do not require authentication or a database. Because the gateway's security,
-     * JDBC, and Flyway libraries share the test classpath, their auto-configurations are excluded.
+     * Fake servers do not require authentication, a database, or the Vetogate gateway itself.
+     * Because the starter's security, JDBC, and Vetogate auto-configurations share the test
+     * classpath, they are excluded here (Spring Boot's {@code FlywayAutoConfiguration} is no longer
+     * on the gateway classpath; excluding a missing class by name is harmless).
      */
     public static final String NO_SECURITY = "--spring.autoconfigure.exclude="
             + "org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration,"
@@ -37,7 +39,10 @@ public final class TestUpstreams {
             + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration,"
             + "org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration,"
             + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"
-            + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration";
+            + "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration,"
+            + "dev.vetogate.gateway.autoconfigure.VetogateAutoConfiguration";
+
+    public static final String NO_VETOGATE = "--vetogate.enabled=false";
 
     public static final String NO_DOCKER_COMPOSE = "--spring.docker.compose.enabled=false";
 
@@ -48,7 +53,7 @@ public final class TestUpstreams {
     public static ConfigurableApplicationContext startPayments() {
         return new SpringApplicationBuilder(FakePaymentsApplication.class, HeaderRecorder.class)
                 .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
-                .run("--server.port=0", NO_SECURITY, NO_DOCKER_COMPOSE);
+                .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
     }
 
     public static String url(ConfigurableApplicationContext app) {
@@ -62,7 +67,7 @@ public final class TestUpstreams {
 
     public static List<String> fakeDbStdioArgs() {
         return List.of("-cp", System.getProperty("java.class.path"), FakeDbApplication.class.getName(),
-                "--spring.profiles.active=stdio", NO_SECURITY, NO_DOCKER_COMPOSE);
+                "--spring.profiles.active=stdio", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
     }
 
     /** {@code X-Correlation-Id} values received by the upstream. */

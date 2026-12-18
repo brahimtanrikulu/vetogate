@@ -1,6 +1,6 @@
 # AgentGate4J — phased roadmap
 
-Status: 18 December 2026, Phases 0–6 done. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
+Status: 18 December 2026, Phases 0–6 done, Phase 7 in progress. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
@@ -217,7 +217,12 @@ To do:
 - The demo runs with a single command on a clean machine.
 - CI is green.
 
-## Phase 7 — Release and post-MVP
+## Phase 7 — Release and post-MVP 🚧
+
+**18 December 2026:** the embeddable starter is done (`vetogate-spring-boot-starter`, proven by the
+separate `vetogate-sample-embedded` application; [ADR-007](adr/ADR-007-embeddable-starter.md)).
+Release notes are in `CHANGELOG.md`; the tag and GitHub release wait for the user's approval.
+Details: [phase-7/result.md](phase-7/result.md).
 
 To do:
 - GitHub release and release notes.

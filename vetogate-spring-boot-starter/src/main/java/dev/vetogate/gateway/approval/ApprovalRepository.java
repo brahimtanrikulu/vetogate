@@ -16,6 +16,7 @@ import io.modelcontextprotocol.modern.McpSchema;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Repository;
  * as parameters from the application {@code Clock} rather than the database {@code now()} function.
  */
 @Repository
+@DependsOn("vetogateSchemaMigrator")
 public class ApprovalRepository {
 
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {

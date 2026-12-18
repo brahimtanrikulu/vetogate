@@ -16,6 +16,7 @@ import java.util.UUID;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Repository;
  * Explicit SQL repository for the append-only {@code audit_events} table ({@link JdbcClient}).
  */
 @Repository
+@DependsOn("vetogateSchemaMigrator")
 public class AuditRepository {
 
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {

@@ -23,8 +23,10 @@
         <module>vetogate-fake-db</module>
         <module>vetogate-ui</module>
         <module>vetogate-audit-cli</module>
+        <module>vetogate-spring-boot-starter</module>
         <module>vetogate-gateway</module>
         <module>vetogate-demo-agent</module>
+        <module>vetogate-sample-embedded</module>
     </modules>
 
     <properties>

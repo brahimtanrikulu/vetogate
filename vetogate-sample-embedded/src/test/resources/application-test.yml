@@ -1,0 +1,15 @@
+# Test profile: fixed test secrets matching TestTokens. Upstream URL is supplied dynamically.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 2
+      minimum-idle: 0
+  ai:
+    mcp:
+      server:
+        modern:
+          request-state-secret: test-only-request-state-secret-0123456789
+
+vetogate:
+  security:
+    dev-hmac-secret: test-only-hmac-secret-0123456789-abcdef

@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${ORDERS_DB_URL:jdbc:postgresql://localhost:5432/orders}
+    username: ${ORDERS_DB_USER:orders}
+    password: ${ORDERS_DB_PASSWORD:orders}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  ai:
+    mcp:
+      server:
+        modern:
+          # Public sample value for local use only (must be >= 32 bytes). Replace in production.
+          request-state-secret: ${VETOGATE_REQUEST_STATE_SECRET:sample-only-request-state-secret-0123456789}
+
+vetogate:
+  policy:
+    location: classpath:sample-policy.yml
+  security:
+    # Public sample HS256 secret for local use only (>= 32 bytes).
+    # In production, remove this and configure spring.security.oauth2.resourceserver.jwt.issuer-uri
+    # (or jwk-set-uri) and audiences instead.
+    dev-hmac-secret: ${VETOGATE_DEV_HMAC_SECRET:sample-only-hmac-secret-do-not-use-in-prod-01}
+  upstreams:
+    payments:
+      url: ${PAYMENTS_URL:http://localhost:8081/mcp}
