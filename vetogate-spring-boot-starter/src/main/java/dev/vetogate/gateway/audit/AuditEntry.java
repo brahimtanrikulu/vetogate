@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import dev.vetogate.gateway.approval.Approval;
 import dev.vetogate.gateway.security.CallerContext;
 
 /**
@@ -48,24 +47,6 @@ public record AuditEntry(
     /** Creates a builder pre-populated with identity fields from a {@link CallerContext}. */
     public static Builder fromCaller(String eventType, CallerContext caller) {
         return new Builder(eventType).caller(caller);
-    }
-
-    /** Creates a builder pre-populated with identity and policy fields from an {@link Approval}. */
-    public static Builder fromApproval(String eventType, Approval approval) {
-        Objects.requireNonNull(approval, "approval");
-        Builder builder = new Builder(eventType)
-                .agentId(approval.agentId())
-                .onBehalfOf(approval.onBehalfOf())
-                .sessionId(approval.sessionId())
-                .correlationId(approval.correlationId())
-                .tool(approval.tool())
-                .ruleId(approval.ruleId())
-                .policyVersion(approval.policyVersion())
-                .approvalId(approval.id());
-        if (approval.tenantId() != null) {
-            builder.detail("tenant", approval.tenantId());
-        }
-        return builder;
     }
 
     /** Fluent builder for {@link AuditEntry}. */

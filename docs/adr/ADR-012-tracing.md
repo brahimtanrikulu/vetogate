@@ -33,9 +33,12 @@ with a marker value passed as an argument.
 
 **4. Export only when asked.**
 - The standalone gateway adds Spring Boot's OpenTelemetry starter but sets
-  `management.tracing.export.enabled=false`.
-- The `otel` profile turns export on and sends OTLP over HTTP to `VETOGATE_OTLP_ENDPOINT`
-  (default `http://localhost:4318/v1/traces`).
+  `management.tracing.export.enabled=false` and `management.otlp.metrics.export.enabled=false`.
+  Without the second setting the starter pushes metrics to `localhost:4318` every minute and logs
+  an error each time.
+- The `otel` profile turns export on and sends OTLP over HTTP: traces to `VETOGATE_OTLP_ENDPOINT`
+  (default `http://localhost:4318/v1/traces`), metrics to `VETOGATE_OTLP_METRICS_ENDPOINT`
+  (default `http://localhost:4318/v1/metrics`).
 - Sampling is `VETOGATE_TRACE_SAMPLING` (default `1.0`).
 - No actuator web endpoint is exposed; the gateway's fallback chain denies `/actuator`.
 

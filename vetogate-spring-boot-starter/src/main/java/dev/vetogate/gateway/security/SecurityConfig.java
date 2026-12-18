@@ -5,8 +5,6 @@ import java.util.List;
 
 import javax.crypto.spec.SecretKeySpec;
 
-import dev.vetogate.gateway.tenancy.TenancyProperties;
-import dev.vetogate.gateway.ui.UiProperties;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
 import jakarta.servlet.DispatcherType;
@@ -108,8 +106,8 @@ public class SecurityConfig {
      */
     @Bean
     @Order(1)
-    SecurityFilterChain uiSecurity(HttpSecurity http, UiProperties uiProperties) throws Exception {
-        String csp = uiCsp(uiProperties);
+    SecurityFilterChain uiSecurity(HttpSecurity http, UiSecuritySettings uiSettings) throws Exception {
+        String csp = uiCsp(uiSettings);
         return http
                 .securityMatcher("/approvals", "/approvals/**")
                 .authorizeHttpRequests(requests -> requests
@@ -128,12 +126,12 @@ public class SecurityConfig {
                 .build();
     }
 
-    private static String uiCsp(UiProperties uiProperties) {
-        if (!uiProperties.oidcEnabled()) {
+    private static String uiCsp(UiSecuritySettings uiSettings) {
+        if (!uiSettings.oidcEnabled()) {
             return UI_CSP;
         }
         return UI_CSP.replace("connect-src 'self';",
-                "connect-src 'self' " + uiProperties.oidcIssuerOrigin() + ";");
+                "connect-src 'self' " + uiSettings.oidcIssuerOrigin() + ";");
     }
 
     /**
@@ -178,7 +176,7 @@ public class SecurityConfig {
     SecurityFilterChain gatewaySecurity(
             HttpSecurity http,
             AgentIdentityProperties properties,
-            TenancyProperties tenancyProperties,
+            TenantClaims tenantClaims,
             JsonMapper jsonMapper,
             Environment environment,
             BeanFactory beanFactory) throws Exception {
@@ -195,7 +193,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> {
                     requests.requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY);
                     requests.requestMatchers("/api/circuits", "/api/circuits/**").hasAuthority(ADMIN_AUTHORITY);
-                    if (tenancyProperties.enabled()) {
+                    if (tenantClaims.enabled()) {
                         requests.requestMatchers("/api/audit/verify").access(AuthorizationManagers.allOf(
                                 AuthorityAuthorizationManager.hasAuthority(AUDIT_AUTHORITY),
                                 AuthorityAuthorizationManager.hasAuthority(ADMIN_AUTHORITY)));
@@ -212,7 +210,7 @@ public class SecurityConfig {
                     String uri = request.getRequestURI();
                     String detail;
                     String title;
-                    if (tenancyProperties.enabled() && "/api/audit/verify".equals(uri)) {
+                    if (tenantClaims.enabled() && "/api/audit/verify".equals(uri)) {
                         detail = "Audit and admin permissions (vetogate:audit and vetogate:admin) are required for this operation";
                         title = "Forbidden";
                     }
@@ -238,7 +236,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Stateless bearer-token API: no browser cookies, CSRF protection is unnecessary.
                 .csrf(csrf -> csrf.disable())
-                .addFilterAfter(new CallerContextFilter(properties, tenancyProperties, jsonMapper),
+                .addFilterAfter(new CallerContextFilter(properties, tenantClaims, jsonMapper),
                         AuthorizationFilter.class)
                 .build();
     }

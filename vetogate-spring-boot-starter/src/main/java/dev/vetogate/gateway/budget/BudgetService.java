@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
 import dev.vetogate.gateway.common.CanonicalHash;
 import dev.vetogate.gateway.observability.VetogateObservations;
 import dev.vetogate.gateway.security.CallerContext;
-import dev.vetogate.gateway.tenancy.TenancyProperties;
 import io.lettuce.core.RedisException;
 import io.micrometer.observation.Observation;
 import org.slf4j.Logger;
@@ -320,7 +319,7 @@ public class BudgetService {
 
     private final VetogateObservations observations;
 
-    private final TenancyProperties tenancyProperties;
+    private final TenantBudgetLimits tenantLimits;
 
     @Autowired
     public BudgetService(
@@ -329,13 +328,13 @@ public class BudgetService {
             JsonMapper jsonMapper,
             Optional<Clock> clock,
             VetogateObservations observations,
-            TenancyProperties tenancyProperties) {
+            TenantBudgetLimits tenantLimits) {
         this.properties = Objects.requireNonNull(properties, "properties");
         this.redis = Objects.requireNonNull(redis, "redis");
         this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper");
         this.clock = clock.orElse(Clock.systemUTC());
         this.observations = Objects.requireNonNull(observations, "observations");
-        this.tenancyProperties = Objects.requireNonNull(tenancyProperties, "tenancyProperties");
+        this.tenantLimits = Objects.requireNonNull(tenantLimits, "tenantLimits");
     }
 
     public BudgetService(
@@ -344,7 +343,7 @@ public class BudgetService {
             JsonMapper jsonMapper,
             Optional<Clock> clock,
             VetogateObservations observations) {
-        this(properties, redis, jsonMapper, clock, observations, TenancyProperties.disabled());
+        this(properties, redis, jsonMapper, clock, observations, TenantBudgetLimits.disabled());
     }
 
     public BudgetService(
@@ -398,7 +397,7 @@ public class BudgetService {
                 new CircuitPayload(caller.agentId(), caller.onBehalfOf(), tool, clock.instant()));
 
         String effectiveTenant = effectiveTenant(caller.tenantId());
-        BudgetProperties.Limits limits = tenancyProperties.resolveLimits(effectiveTenant, properties.limits());
+        BudgetProperties.Limits limits = tenantLimits.resolveLimits(effectiveTenant, properties.limits());
         BudgetProperties.Loop loop = properties.loop();
 
         List<String> loopScriptKeys = loopKeys(effectiveTenant, id, argsHash);
@@ -652,7 +651,7 @@ public class BudgetService {
     }
 
     private String effectiveTenant(String tenantId) {
-        return tenancyProperties.enabled() ? tenantId : null;
+        return tenantLimits.enabled() ? tenantId : null;
     }
 
     static String keyPrefix(String tenantId) {

@@ -49,11 +49,25 @@ Fixes for gaps noted in earlier phases:
 - Slack, OPA and tenancy are tested against local fakes (a fake Slack API and a fake OPA server)
   and Testcontainers. No Slack workspace or OPA binary was used.
 
+## Package cycles removed (follow-up)
+
+The ArchUnit rule `slicesShouldBeFreeOfCycles` is now on. The cycles were broken without changing
+behavior:
+
+- `AuditEntry.fromApproval` moved to `approval.ApprovalAuditEntries.from`, so audit no longer
+  depends on approval.
+- `ApprovalService.create` takes the tool, upstream and upstream tool names instead of
+  `UpstreamToolCatalog.Entry`, so approval no longer depends on catalog.
+- `TenancyProperties` implements `security.TenantClaims` and `budget.TenantBudgetLimits`;
+  `UiProperties` implements `security.UiSecuritySettings`. Security and budget read those
+  interfaces, so they no longer depend on tenancy or ui.
+
+The same round turned OTLP metrics export off by default (`management.otlp.metrics.export.enabled`);
+before, the gateway tried to push metrics to `localhost:4318` every minute without the `otel`
+profile.
+
 ## Known gaps
 
-- **Package cycles** (approval ↔ audit, approval ↔ catalog, approval → upstream → budget → audit)
-  are still there, and the ArchUnit cycle rule stays off. The refactor could not be done in this
-  round: the code-writing model's quota ran out.
 - **Helm chart** is not yet linted or rendered on this machine (Helm is not installed here). CI
   runs `helm lint --strict` and `helm template` on GitHub's runner.
 - **Example Rego policy** has not been run against a real OPA binary.

@@ -16,7 +16,6 @@ import dev.vetogate.gateway.audit.AuditFailureMode;
 import dev.vetogate.gateway.audit.AuditLog;
 import dev.vetogate.gateway.audit.AuditProperties;
 import dev.vetogate.gateway.audit.AuditUnavailableException;
-import dev.vetogate.gateway.catalog.UpstreamToolCatalog;
 import dev.vetogate.gateway.common.CanonicalHash;
 import dev.vetogate.gateway.observability.VetogateObservations;
 import dev.vetogate.gateway.policy.Decision;
@@ -98,19 +97,27 @@ public class ApprovalService {
         return clock.instant();
     }
 
-    /** Creates a new {@code PENDING} approval record and triggers configured notifications. */
+    /**
+     * Creates a new {@code PENDING} approval record and triggers configured notifications.
+     *
+     * @param tool         namespaced gateway tool name shown to agents ({@code upstream.tool})
+     * @param upstream     configured upstream key
+     * @param upstreamName tool name on the upstream server
+     */
     public Approval create(
             CallerContext caller,
-            UpstreamToolCatalog.Entry entry,
+            String tool,
+            String upstream,
+            String upstreamName,
             Map<String, Object> arguments,
             Decision decision) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(properties.ttl());
         Approval approval = new Approval(
                 UUID.randomUUID(),
-                entry.definition().name(),
-                entry.upstream(),
-                entry.upstreamName(),
+                tool,
+                upstream,
+                upstreamName,
                 arguments == null ? Map.of() : arguments,
                 caller.agentId(),
                 caller.onBehalfOf(),
@@ -129,7 +136,7 @@ public class ApprovalService {
                 null,
                 0,
                 caller.tenantId());
-        AuditEntry requestedAudit = AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REQUESTED, approval)
+        AuditEntry requestedAudit = ApprovalAuditEntries.from(AuditEventTypes.APPROVAL_REQUESTED, approval)
                 .argsHash(CanonicalHash.sha256Json(approval.arguments()))
                 .decision(decision.effect().name())
                 .risk(Risk.HIGH.name())
@@ -206,7 +213,7 @@ public class ApprovalService {
                 throw conflictException(id, now);
             }
             Approval decided = findById(id, tenantId);
-            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_APPROVED, decided)
+            appendAfterQuietly(ApprovalAuditEntries.from(AuditEventTypes.APPROVAL_APPROVED, decided)
                     .argsHash(CanonicalHash.sha256Json(decided.arguments()))
                     .risk(Risk.HIGH.name())
                     .actor(approver)
@@ -243,7 +250,7 @@ public class ApprovalService {
                 throw conflictException(id, now);
             }
             Approval decided = findById(id, tenantId);
-            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_REJECTED, decided)
+            appendAfterQuietly(ApprovalAuditEntries.from(AuditEventTypes.APPROVAL_REJECTED, decided)
                     .argsHash(CanonicalHash.sha256Json(decided.arguments()))
                     .risk(Risk.HIGH.name())
                     .actor(approver)
@@ -260,7 +267,7 @@ public class ApprovalService {
     public int expireDue() {
         List<Approval> expired = repository.expireDueReturning(clock.instant());
         for (Approval approval : expired) {
-            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_EXPIRED, approval)
+            appendAfterQuietly(ApprovalAuditEntries.from(AuditEventTypes.APPROVAL_EXPIRED, approval)
                     .argsHash(CanonicalHash.sha256Json(approval.arguments()))
                     .risk(Risk.HIGH.name())
                     .build());
@@ -293,7 +300,7 @@ public class ApprovalService {
             int updated = repository.markExecutionUnknown(approval.id(), approval.version());
             if (updated == 1) {
                 transitioned++;
-                appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_EXECUTION_UNKNOWN, approval)
+                appendAfterQuietly(ApprovalAuditEntries.from(AuditEventTypes.APPROVAL_EXECUTION_UNKNOWN, approval)
                         .argsHash(CanonicalHash.sha256Json(approval.arguments()))
                         .risk(Risk.HIGH.name())
                         .detail("timeout_seconds", properties.stuckExecutionTimeout().toSeconds())
@@ -331,7 +338,7 @@ public class ApprovalService {
             repository.completeExecution(approval.id(), result, clock.instant());
             boolean isError = Boolean.TRUE.equals(result.isError());
             String resultHash = CanonicalHash.sha256Json(result);
-            appendAfterQuietly(AuditEntry.fromApproval(AuditEventTypes.APPROVAL_EXECUTED, approval)
+            appendAfterQuietly(ApprovalAuditEntries.from(AuditEventTypes.APPROVAL_EXECUTED, approval)
                     .sessionId(caller.sessionId())
                     .correlationId(caller.correlationId())
                     .argsHash(CanonicalHash.sha256Json(approval.arguments()))
