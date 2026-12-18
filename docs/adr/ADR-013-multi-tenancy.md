@@ -46,6 +46,12 @@ tenant's view of it is a filter, not a separate proof.
 
 - Tenants share the database, Redis and the gateway process. This is logical isolation, not
   physical isolation: a noisy tenant can still use CPU and connections.
+- **When a tenant needs physical isolation**, run one Helm release per tenant instead of
+  multi-tenant mode (added 19 December 2026): its own namespace, PostgreSQL database, Redis,
+  policy, upstream credentials, NetworkPolicy and JWT audience, with `vetogate.tenancy.enabled`
+  left off. Each release then has its own audit chain and its own resource limits. Both models can
+  be mixed: small tenants share one multi-tenant release, a tenant with strict requirements gets
+  its own.
 - Upstreams are shared definitions. Two tenants that need different credentials for the same
   service need two upstream entries.
 - Approvals created before V3 have no tenant and are invisible to tenant callers once tenancy is

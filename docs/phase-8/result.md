@@ -101,5 +101,6 @@ Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyag
   separate scripts with rollback (not atomic across scopes).
 - **OIDC:** session renewal needs the IdP session to be open (`prompt=none`); there are no
   refresh tokens.
-- **Tenancy:** isolation is logical (shared process, database and Redis).
+- **Tenancy:** multi-tenant mode isolates logically (shared process, database and Redis); for
+  physical isolation run one Helm release per tenant (ADR-013, chart README).
 - **CI:** the GitHub Actions results have not been checked from here (`gh` is not signed in).
