@@ -173,9 +173,12 @@ serviceAccount:
 podAnnotations: {}
 podLabels: {}
 
-# Pod-level security context. The container image runs as non-root user `vetogate`.
+# Pod-level security context. The container image runs as non-root user `vetogate` (UID/GID 10001).
+# runAsUser is set explicitly so runAsNonRoot can be verified for any image.
 podSecurityContext:
   runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
   seccompProfile:
     type: "RuntimeDefault"
 
@@ -183,6 +186,8 @@ podSecurityContext:
 # works cleanly with readOnlyRootFilesystem enabled.
 securityContext:
   runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   capabilities:

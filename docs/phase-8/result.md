@@ -91,7 +91,8 @@ Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyag
 
 ## Known gaps
 
-- **Helm chart** has not been installed on a real Kubernetes cluster.
+- **Helm chart** was tested on a local kind cluster only (`deploy/helm/kind/README.md`), not on a
+  managed Kubernetes service.
 - **Tracing:** trace context is read and passed on (HTTP headers and `_meta`) only when tracing
   export is on (`otel` profile). When the agent sends its trace only in `_meta`, the HTTP server
   span stays in a separate trace (the tool-call span and its children join the agent's trace).

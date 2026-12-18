@@ -1,0 +1,18 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: demo-agent}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: demo-agent
+          image: vetogate/demo-agent:dev
+          imagePullPolicy: Never
+          env:
+            - {name: VETOGATE_DEMO_GATEWAY_URL, value: "http://vetogate/mcp"}
+            - {name: VETOGATE_DEMO_TOKEN_URI, value: "http://idp:9000/oauth2/token"}
+            - {name: VETOGATE_DEMO_CLIENT_ID, value: demo-agent}
+            - {name: VETOGATE_DEMO_CLIENT_SECRET, value: demo-agent-secret}
+            - {name: VETOGATE_DEMO_SKIP_AUDIT, value: "true"}
