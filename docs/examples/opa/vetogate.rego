@@ -38,6 +38,19 @@ decision := {
 	input.arguments.amount > 1000
 }
 
+# high-value-refund cannot be evaluated (amount missing or not a number): fail-closed deny,
+# like the YAML engine's "Condition could not be evaluated" result.
+decision := {
+	"effect": "deny",
+	"risk": "HIGH",
+	"rule_id": "high-value-refund",
+	"reason": "Condition could not be evaluated: amount",
+	"policy_version": policy_version,
+} if {
+	input.tool == "payments.refund_payment"
+	not refund_amount_is_number
+}
+
 # standard-refund: Low-value refund
 decision := {
 	"effect": "allow",
@@ -79,4 +92,8 @@ is_read_only_tool(tool) if {
 
 is_read_only_tool(tool) if {
 	startswith(tool, "db.read_")
+}
+
+refund_amount_is_number if {
+	is_number(input.arguments.amount)
 }

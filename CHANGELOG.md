@@ -32,6 +32,12 @@
 - The MCP path follows `spring.ai.mcp.server.modern.mcp-endpoint` instead of a hard-coded `/mcp`.
 - Package cycles inside the starter are removed; ArchUnit now enforces it.
 - OTLP metrics export is off unless the `otel` profile is active.
+
+### Fixed
+- Helm chart: Slack approver IDs lost their case (`U024BE7LH` became `u024be7lh`), so every Slack
+  click was refused. The mapping is now passed as `SPRING_APPLICATION_JSON`.
+- Example Rego policy: a refund without a numeric `amount` now reports rule `high-value-refund`,
+  like the YAML engine; `vetogate_test.rego` and a CI job check the example.
 - Database migrations V3 (tenant column) and V4 (unknown execution state) run automatically.
 
 ## 0.1.0 — first MVP (18 December 2026)

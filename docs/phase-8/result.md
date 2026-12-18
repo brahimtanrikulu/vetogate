@@ -66,11 +66,29 @@ The same round turned OTLP metrics export off by default (`management.otlp.metri
 before, the gateway tried to push metrics to `localhost:4318` every minute without the `otel`
 profile.
 
+## Helm and OPA checked with the real tools (follow-up)
+
+Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyagent/opa` (1.23.3):
+
+- `helm lint --strict` passes with the CI values. Without values the chart stops with clear
+  "required" messages.
+- `helm template` renders. The gateway was then run as the chart's pod would run it: the rendered
+  environment, read-only root file system, non-root user, `java -jar /app/gateway.jar` and the
+  policy ConfigMap file. It started and the probe path `/api/ui/config` answered 200.
+- That run found a bug: Spring Boot lower-cases map keys taken from environment variable names,
+  so the chart's `VETOGATE_SLACK_APPROVERS_U024BE7LH` became `u024be7lh`, and a signed Slack click
+  from `U024BE7LH` was refused as "unmapped user". The chart now passes the mapping as
+  `SPRING_APPLICATION_JSON`; the same click now resolves to approver `mehmet`.
+- The example Rego policy passes `opa check --strict` and `opa fmt`. Thirteen cases sent to a real
+  OPA server over the REST Data API give the same effect, risk and rule as the YAML engine. One
+  case differed (refund without `amount`: same deny, but no rule ID); the policy was fixed and
+  `vetogate_test.rego` (7 tests) now guards it in CI.
+- The unattended Docker demo with `VETOGATE_POLICY_ENGINE=opa` against that policy exits 0 with the
+  same outcome as the YAML engine; decisions carry the policy version `opa:2026-12-17.1`.
+
 ## Known gaps
 
-- **Helm chart** is not yet linted or rendered on this machine (Helm is not installed here). CI
-  runs `helm lint --strict` and `helm template` on GitHub's runner.
-- **Example Rego policy** has not been run against a real OPA binary.
+- **Helm chart** has not been installed on a real Kubernetes cluster.
 - **Tracing:** trace context is not passed on to upstream MCP servers.
 - **Budgets:** with Redis Cluster hash tags, session, agent and user scopes are checked in separate
   script calls. When a later scope rejects, the earlier scopes are rolled back, so one rejected

@@ -126,7 +126,9 @@ slack:
   # Key in slack.existingSecret containing the signing secret (maps to vetogate.slack.signing-secret).
   signingSecretKey: "signing-secret"
   # Map of Slack user ID -> Vetogate approver username.
-  # Rendered as VETOGATE_SLACK_APPROVERS_<SLACKID>.
+  # Rendered as SPRING_APPLICATION_JSON, because Spring Boot lower-cases map keys taken from
+  # environment variable names and Slack user IDs are upper case. Do not set
+  # SPRING_APPLICATION_JSON in extraEnv as well.
   # Example:
   #   approvers:
   #     U024BE7LH: "mehmet"

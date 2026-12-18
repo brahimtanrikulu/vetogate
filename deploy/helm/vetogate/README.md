@@ -155,7 +155,7 @@ helm template vetogate deploy/helm/vetogate -f deploy/helm/vetogate/ci/test-valu
 | `slack.existingSecret` | string | `""` | Existing Secret holding Slack bot token and signing secret. |
 | `slack.botTokenKey` | string | `"bot-token"` | Key for Slack bot token in `slack.existingSecret`. |
 | `slack.signingSecretKey` | string | `"signing-secret"` | Key for Slack signing secret in `slack.existingSecret`. |
-| `slack.approvers` | map | `{}` | Map of Slack user ID to Vetogate username (`VETOGATE_SLACK_APPROVERS_<SLACKID>`). |
+| `slack.approvers` | map | `{}` | Map of Slack user ID to Vetogate username. Passed as `SPRING_APPLICATION_JSON` so upper-case Slack IDs keep their case; do not set that variable in `extraEnv` too. |
 | `pii.enabled` | bool | `false` | Enable PII masking in tool outputs and approval views. |
 | `javaOpts` | string | `"-XX:MaxRAMPercentage=75"` | Value for `JAVA_TOOL_OPTIONS`. |
 | `extraEnv` | list | `[]` | Additional Kubernetes `EnvVar` items (use Spring Boot relaxed binding for any gateway property). |
