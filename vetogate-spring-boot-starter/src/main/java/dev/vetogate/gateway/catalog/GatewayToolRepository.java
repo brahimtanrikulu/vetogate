@@ -377,7 +377,13 @@ public class GatewayToolRepository implements McpSyncToolRepository {
             Observation toolCallObservation) {
         Approval created;
         try {
-            created = approvals.create(caller, entry, request.arguments(), decision);
+            created = approvals.create(
+                    caller,
+                    entry.definition().name(),
+                    entry.upstream(),
+                    entry.upstreamName(),
+                    request.arguments(),
+                    decision);
         }
         catch (AuditUnavailableException e) {
             toolCallObservation.lowCardinalityKeyValue(VetogateObservations.KEY_DECISION,

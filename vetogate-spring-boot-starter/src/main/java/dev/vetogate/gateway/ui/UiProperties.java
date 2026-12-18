@@ -3,6 +3,8 @@ package dev.vetogate.gateway.ui;
 import java.net.URI;
 import java.util.Locale;
 
+import dev.vetogate.gateway.security.UiSecuritySettings;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -16,13 +18,14 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param oidc optional OIDC sign-in settings for the approval UI
  */
 @ConfigurationProperties("vetogate.ui")
-public record UiProperties(@DefaultValue Oidc oidc) {
+public record UiProperties(@DefaultValue Oidc oidc) implements UiSecuritySettings {
 
     public UiProperties {
         oidc = oidc == null ? new Oidc(null, null, Oidc.DEFAULT_SCOPE) : oidc;
     }
 
     /** Returns {@code true} when OIDC sign-in is configured for the approval UI. */
+    @Override
     public boolean oidcEnabled() {
         return oidc != null && oidc.issuer() != null && !oidc.issuer().isBlank();
     }
@@ -31,6 +34,7 @@ public record UiProperties(@DefaultValue Oidc oidc) {
      * Returns the OIDC issuer origin ({@code scheme://host[:port]}) when OIDC is enabled,
      * or {@code null} when OIDC is disabled.
      */
+    @Override
     public String oidcIssuerOrigin() {
         return oidcEnabled() ? oidc.origin() : null;
     }

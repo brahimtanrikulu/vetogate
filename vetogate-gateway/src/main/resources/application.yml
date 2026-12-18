@@ -43,6 +43,11 @@ management:
     web:
       exposure:
         include: ""
+  # OTLP export is off by default; the otel profile turns it on.
+  otlp:
+    metrics:
+      export:
+        enabled: false
   tracing:
     export:
       enabled: false

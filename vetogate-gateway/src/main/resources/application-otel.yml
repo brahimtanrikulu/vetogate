@@ -1,6 +1,11 @@
-# OpenTelemetry OTLP trace export profile.
+# OpenTelemetry OTLP trace and metrics export profile.
 # Activate with: --spring.profiles.active=otel (or combine with another profile, e.g. dev,otel).
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: true
+        url: ${VETOGATE_OTLP_METRICS_ENDPOINT:http://localhost:4318/v1/metrics}
   tracing:
     export:
       enabled: true

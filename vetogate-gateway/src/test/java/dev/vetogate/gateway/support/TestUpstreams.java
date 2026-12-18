@@ -47,6 +47,9 @@ public final class TestUpstreams {
 
     public static final String NO_DOCKER_COMPOSE = "--spring.docker.compose.enabled=false";
 
+    /** Keeps the fake upstreams from pushing OTLP metrics to localhost:4318 during tests. */
+    public static final String NO_OTLP = "--management.otlp.metrics.export.enabled=false";
+
     private TestUpstreams() {
     }
 
@@ -54,14 +57,14 @@ public final class TestUpstreams {
     public static ConfigurableApplicationContext startPayments() {
         return new SpringApplicationBuilder(FakePaymentsApplication.class, HeaderRecorder.class)
                 .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
-                .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
+                .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE, NO_OTLP);
     }
 
     /** Starts fake-db on a random port over HTTP and records incoming correlation headers. */
     public static ConfigurableApplicationContext startDb() {
         return new SpringApplicationBuilder(FakeDbApplication.class, HeaderRecorder.class)
                 .properties("spring.config.name=" + FakeDbApplication.CONFIG_NAME)
-                .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
+                .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE, NO_OTLP);
     }
 
     public static String url(ConfigurableApplicationContext app) {
@@ -75,7 +78,7 @@ public final class TestUpstreams {
 
     public static List<String> fakeDbStdioArgs() {
         return List.of("-cp", System.getProperty("java.class.path"), FakeDbApplication.class.getName(),
-                "--spring.profiles.active=stdio", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE);
+                "--spring.profiles.active=stdio", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE, NO_OTLP);
     }
 
     /** {@code X-Correlation-Id} values received by the upstream. */

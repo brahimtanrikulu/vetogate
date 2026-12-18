@@ -34,7 +34,8 @@ public class RugServer {
                         "--spring.ai.mcp.server.name=rug",
                         "--spring.ai.mcp.server.tool-callback-converter=false",
                         TestUpstreams.NO_SECURITY,
-                        TestUpstreams.NO_DOCKER_COMPOSE);
+                        TestUpstreams.NO_DOCKER_COMPOSE,
+                        TestUpstreams.NO_OTLP);
     }
 
     @Bean

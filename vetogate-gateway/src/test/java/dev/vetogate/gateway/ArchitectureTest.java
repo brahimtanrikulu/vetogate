@@ -1,9 +1,7 @@
 package dev.vetogate.gateway;
 
-import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.annotatedWith;
 import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.metaAnnotatedWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -24,6 +22,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
+import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition;
 import dev.vetogate.gateway.approval.ApprovalRepository;
 import dev.vetogate.gateway.audit.AuditHash;
 import dev.vetogate.gateway.audit.AuditRepository;
@@ -31,7 +30,6 @@ import dev.vetogate.gateway.autoconfigure.VetogateAutoConfiguration;
 import dev.vetogate.gateway.policy.PolicyConfig;
 import dev.vetogate.gateway.policy.PolicyProperties;
 import dev.vetogate.gateway.security.SecurityConfig;
-import dev.vetogate.gateway.ui.UiProperties;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -105,31 +103,24 @@ class ArchitectureTest {
             .because("other packages must go through AuditLog and AuditVerifier rather than accessing "
                     + "AuditRepository directly (except auto-configuration wiring)");
 
-    // Narrowed: SecurityConfig reads UiProperties to extend the UI CSP connect-src with the OIDC issuer origin.
     @ArchTest
     static final ArchRule securityDoesNotDependOnFeaturePackages = noClasses()
             .that().resideInAPackage("..security..")
-            .should().dependOnClassesThat(
-                    resideInAnyPackage(
-                            "..approval..",
-                            "..audit..",
-                            "..budget..",
-                            "..catalog..",
-                            "..ui..")
-                            .and(not(assignableTo(UiProperties.class))))
-            .because("security is a foundational cross-cutting layer and must not depend on feature packages "
-                    + "(excluding UiProperties, which SecurityConfig reads to configure the UI CSP)");
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..approval..",
+                    "..audit..",
+                    "..budget..",
+                    "..catalog..",
+                    "..tenancy..",
+                    "..ui..")
+            .because("security is a foundational cross-cutting layer and must not depend on feature packages; "
+                    + "it reads tenant and UI settings through TenantClaims and UiSecuritySettings");
 
-    // Omitted for now because current gateway slices have cycles inside {approval, audit, budget, catalog, upstream}:
-    // - approval <-> audit: ApprovalService depends on AuditLog/AuditEntry, while AuditEntry.fromApproval depends on Approval.
-    // - approval <-> catalog: GatewayToolRepository depends on ApprovalService, while ApprovalService.create depends on UpstreamToolCatalog.Entry.
-    // - approval -> upstream -> budget -> audit -> approval (and via catalog): ApprovalService -> UpstreamInvoker ->
-    //   BudgetService, CircuitController -> AuditLog/AuditEntry -> Approval.
-    // @ArchTest
-    // static final ArchRule slicesShouldBeFreeOfCycles = SlicesRuleDefinition.slices()
-    //         .matching("dev.vetogate.gateway.(*)..")
-    //         .should().beFreeOfCycles()
-    //         .because("top-level feature packages should form an acyclic dependency graph");
+    @ArchTest
+    static final ArchRule slicesShouldBeFreeOfCycles = SlicesRuleDefinition.slices()
+            .matching("dev.vetogate.gateway.(*)..")
+            .should().beFreeOfCycles()
+            .because("top-level feature packages should form an acyclic dependency graph");
 
     @ArchTest
     static final ArchRule noFieldInjection = GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION

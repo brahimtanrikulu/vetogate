@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import dev.vetogate.gateway.budget.BudgetProperties;
+import dev.vetogate.gateway.budget.TenantBudgetLimits;
+import dev.vetogate.gateway.security.TenantClaims;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -30,7 +32,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record TenancyProperties(
         @DefaultValue("false") boolean enabled,
         @DefaultValue(DEFAULT_CLAIM) String claim,
-        Map<String, Tenant> tenants) {
+        Map<String, Tenant> tenants) implements TenantClaims, TenantBudgetLimits {
 
     /** Default JWT claim name carrying the tenant identifier. */
     public static final String DEFAULT_CLAIM = "tenant";
@@ -80,6 +82,7 @@ public record TenancyProperties(
     }
 
     /** Returns {@code true} if {@code tenantId} is declared in {@link #tenants()}. */
+    @Override
     public boolean isKnownTenant(String tenantId) {
         return tenantId != null && tenants.containsKey(tenantId);
     }
@@ -104,6 +107,7 @@ public record TenancyProperties(
      * Resolves the effective budget limits for {@code tenantId}, merging any tenant overrides on top
      * of the global limits.
      */
+    @Override
     public BudgetProperties.Limits resolveLimits(String tenantId, BudgetProperties.Limits globalLimits) {
         Objects.requireNonNull(globalLimits, "globalLimits");
         if (!enabled || tenantId == null) {

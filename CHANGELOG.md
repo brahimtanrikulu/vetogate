@@ -31,6 +31,7 @@
   host's own decoder alone.
 - The MCP path follows `spring.ai.mcp.server.modern.mcp-endpoint` instead of a hard-coded `/mcp`.
 - Package cycles inside the starter are removed; ArchUnit now enforces it.
+- OTLP metrics export is off unless the `otel` profile is active.
 - Database migrations V3 (tenant column) and V4 (unknown execution state) run automatically.
 
 ## 0.1.0 — first MVP (18 December 2026)
