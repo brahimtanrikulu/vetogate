@@ -32,6 +32,8 @@
 - The MCP path follows `spring.ai.mcp.server.modern.mcp-endpoint` instead of a hard-coded `/mcp`.
 - Package cycles inside the starter are removed; ArchUnit now enforces it.
 - OTLP metrics export is off unless the `otel` profile is active.
+- Trace context (`traceparent`, `tracestate`, B3; never baggage) is passed on to HTTP upstreams
+  when tracing export is on, so upstream spans join the agent's trace.
 
 ### Fixed
 - Helm chart: Slack approver IDs lost their case (`U024BE7LH` became `u024be7lh`), so every Slack

@@ -47,6 +47,12 @@
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-observation</artifactId>
         </dependency>
+        <!-- Optional: when the host has a tracer, trace headers are passed on to HTTP upstreams. -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-tracing</artifactId>
+            <optional>true</optional>
+        </dependency>
         <dependency>
             <groupId>dev.vetogate</groupId>
             <artifactId>vetogate-ui</artifactId>

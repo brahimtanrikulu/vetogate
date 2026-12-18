@@ -46,7 +46,14 @@ with a marker value passed as an argument.
 
 ## Consequences
 
-- The trace context is not yet passed on to upstream MCP servers, because the MCP client
-  transport is not instrumented. Upstream spans are not linked to the gateway's trace.
+- **Trace context is passed on to HTTP upstreams** (added 18 December 2026). The MCP client
+  transport is not instrumented, so the gateway reads the headers of the `vetogate.upstream.call`
+  span on the calling thread and adds them to the upstream request. Only `traceparent`,
+  `tracestate` and B3 headers are sent; baggage is left out because the agent can set it.
+  stdio upstreams get nothing.
+- Spring Boot sets up propagation only when tracing export is on. With the default
+  `management.tracing.export.enabled=false` the gateway neither continues an incoming trace nor
+  passes one on; the `otel` profile turns both on. The starter's dependency on
+  `micrometer-tracing` is optional: a host without it gets no trace headers.
 - Viewing traces locally needs an OTLP backend (for example Jaeger), which this repository does
   not start.
