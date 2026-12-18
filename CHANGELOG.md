@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — first MVP (unreleased)
+## 0.1.0 — first MVP (18 December 2026)
 
 The first complete version of Vetogate: an MCP security and human-approval gateway for AI
 agents, as a standalone application and as an embeddable Spring Boot starter. Not yet suitable for

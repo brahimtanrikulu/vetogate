@@ -221,7 +221,8 @@ To do:
 
 **18 December 2026:** the embeddable starter is done (`vetogate-spring-boot-starter`, proven by the
 separate `vetogate-sample-embedded` application; [ADR-007](adr/ADR-007-embeddable-starter.md)).
-Release notes are in `CHANGELOG.md`; the tag and GitHub release wait for the user's approval.
+Version 0.1.0 is tagged `v0.1.0` with release notes in `CHANGELOG.md`; the GitHub release page,
+Maven Central and announcements are still open.
 Details: [phase-7/result.md](phase-7/result.md).
 
 To do:

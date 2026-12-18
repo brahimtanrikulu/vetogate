@@ -1,6 +1,6 @@
 # Phase 7 — Result: embeddable starter and release preparation
 
-Date: 18 December 2026. Status: **starter done; release prepared, not published**.
+Date: 18 December 2026. Status: **starter done; `v0.1.0` tagged; GitHub release page not created yet**.
 Gemini 4 Neon wrote the code. Claude wrote ADR-007, the task briefs and the docs, moved the files,
 built, tested and reviewed the work. Testing found three defects, all fixed through feedback:
 - once Vetogate's chains matched only Vetogate's paths, the standalone gateway no longer protected
@@ -31,7 +31,7 @@ Design: [ADR-007](../adr/ADR-007-embeddable-starter.md).
 | Criterion | Evidence |
 |---|---|
 | The starter works in a separate sample project | `EmbeddedStarterTest` (Testcontainers): the host's `GET /orders/1` answers 200 without a token and `/orders/999` 404; `/mcp` without a token is 401; an agent token lists `payments.get_balance` and `gateway.check_approval` and the call succeeds; both `flyway_schema_history` (host) and `vetogate_schema_history` (Vetogate) exist with the `orders`, approval and audit tables; `/approvals/` serves the screen |
-| The release is published | **Not done.** `CHANGELOG.md` holds the release notes. A tag and GitHub release are outward-facing steps that need the user's approval; `gh` is not logged in on this machine |
+| The release is published | **Partly.** With the user's approval the version was set to `0.1.0` and the tag `v0.1.0` was pushed; `CHANGELOG.md` holds the release notes. The GitHub release page is not created because `gh` is not logged in on this machine; it can be created from the tag in the web UI |
 
 `./mvnw clean verify`: 211 gateway, 6 CLI, 6 sample and 52 UI tests, 0 failures.
 The Docker demo, unattended, still exits 0; the gateway log shows
