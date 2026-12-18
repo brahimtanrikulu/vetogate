@@ -62,7 +62,15 @@ of the loop breaker and the behavior when Redis is unreachable.
 
 ## Consequences
 
-- A multi-key script assumes a single Redis node or Sentinel. For Redis Cluster, a common hash tag
-  (`{...}`) must be added to the keys. This has not been done for now.
+- A multi-key script needs all its keys in one Redis Cluster slot. *Update (post-MVP):* every
+  script call now uses one hash tag (`{...}`). `vetogate.budget.key-sharding` picks the layout:
+  - `tenant` (default): all budget counters of a tenant share one tag. One script checks the
+    session, agent and user scopes and consumes them only when none rejects, so a rejected call
+    changes no counter. Cost: all budget traffic of one tenant (or of the whole gateway, in
+    single-tenant mode) goes to one shard.
+  - `scope`: one tag per session, agent and user, so load spreads over more shards. Scopes are
+    checked in separate scripts; when a later scope rejects, earlier ones are rolled back, and
+    concurrent calls can briefly see that consumption and be rejected too.
+  Changing the setting changes the key names, so counters start from zero; old keys expire by TTL.
 - Losing counters (Redis restart) resets the budget. It is not the loss of a security record; the
   audit log is kept in Postgres (Phase 5).

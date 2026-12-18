@@ -14,6 +14,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param window         budget window duration
  * @param windowMode     call-limit window algorithm ({@code fixed} or {@code sliding}); token and duration limits
  *                       always use fixed windows
+ * @param keySharding    how budget counters spread over Redis Cluster hash slots ({@code tenant}: one slot per
+ *                       tenant and atomic checks across scopes; {@code scope}: one slot per scope)
  * @param limits         metric limits for session, agent, and user scopes
  * @param loop           loop detection and circuit breaker settings
  */
@@ -23,6 +25,7 @@ public record BudgetProperties(
         @DefaultValue("deny") RedisFailureMode onRedisFailure,
         @DefaultValue("1h") Duration window,
         @DefaultValue("fixed") WindowMode windowMode,
+        @DefaultValue("tenant") KeySharding keySharding,
         @DefaultValue Limits limits,
         @DefaultValue Loop loop) {
 
@@ -31,6 +34,7 @@ public record BudgetProperties(
         onRedisFailure = onRedisFailure == null ? RedisFailureMode.DENY : onRedisFailure;
         window = window == null ? Duration.ofHours(1) : window;
         windowMode = windowMode == null ? WindowMode.FIXED : windowMode;
+        keySharding = keySharding == null ? KeySharding.TENANT : keySharding;
         limits = limits == null ? Limits.defaults() : limits;
         loop = loop == null ? Loop.defaults() : loop;
 
@@ -47,6 +51,17 @@ public record BudgetProperties(
             Limits limits,
             Loop loop) {
         this(enabled, onRedisFailure, window, WindowMode.FIXED, limits, loop);
+    }
+
+    /** Convenience constructor using the default {@link KeySharding#TENANT}. */
+    public BudgetProperties(
+            boolean enabled,
+            RedisFailureMode onRedisFailure,
+            Duration window,
+            WindowMode windowMode,
+            Limits limits,
+            Loop loop) {
+        this(enabled, onRedisFailure, window, windowMode, KeySharding.TENANT, limits, loop);
     }
 
     /**

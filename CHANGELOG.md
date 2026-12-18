@@ -37,6 +37,11 @@
 - Approval screen: an expired SSO session is renewed once with `prompt=none`; "Sign out" also ends
   the IdP session (RP-initiated logout). The demo IdP allows the post-logout redirect and answers
   `login_required` to silent requests.
+- Budget scopes (session, agent, user) are now checked and consumed in one atomic Redis script:
+  a rejected call no longer consumes and rolls back other scopes. New
+  `vetogate.budget.key-sharding` (`tenant` default: one Redis Cluster slot per tenant; `scope`:
+  the earlier one slot per scope with rollback). Budget key names change, so counters restart
+  once after the upgrade.
 
 ### Fixed
 - Helm chart: Slack approver IDs lost their case (`U024BE7LH` became `u024be7lh`), so every Slack

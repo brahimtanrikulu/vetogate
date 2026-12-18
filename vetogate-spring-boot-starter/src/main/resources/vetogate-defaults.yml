@@ -39,6 +39,7 @@ vetogate:
     on-redis-failure: deny
     window: 1h
     window-mode: fixed
+    key-sharding: tenant
     limits:
       session:
         calls: 100

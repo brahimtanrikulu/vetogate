@@ -20,6 +20,9 @@ Fixes for gaps noted in earlier phases:
   is never retried automatically, because a refund must not run twice. Migration V4.
 - **Redis Cluster:** keys use hash tags, so every Lua call stays in one slot.
 - **Sliding window:** new opt-in `vetogate.budget.window-mode: sliding` for call limits.
+- **Atomic budget scopes:** session, agent and user scopes are checked and consumed in one Lua
+  call (`vetogate.budget.key-sharding: tenant`, the default). A rejected call touches no counter;
+  `BudgetKeyShardingTest` races 200 rejected calls against 19 allowed ones on one agent budget.
 - **Separate JWT decoder:** a `JwtDecoder` named `vetogateJwtDecoder` serves Vetogate's endpoints,
   so a host keeps its own decoder.
 - **MCP path:** the path follows `spring.ai.mcp.server.modern.mcp-endpoint`.
@@ -91,10 +94,9 @@ Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyag
 - **Helm chart** has not been installed on a real Kubernetes cluster.
 - **Tracing:** trace headers reach HTTP upstreams only when tracing export is on (`otel` profile);
   stdio upstreams get none.
-- **Budgets:** with Redis Cluster hash tags, session, agent and user scopes are checked in separate
-  script calls. When a later scope rejects, the earlier scopes are rolled back, so one rejected
-  call is not atomic across all three scopes. The concurrent load test still stops exactly at the
-  limit.
+- **Budgets:** with the default `key-sharding: tenant`, all budget traffic of one tenant goes to
+  one Redis Cluster shard. `key-sharding: scope` spreads it, but then scopes are checked in
+  separate scripts with rollback (not atomic across scopes).
 - **OIDC:** session renewal needs the IdP session to be open (`prompt=none`); there are no
   refresh tokens.
 - **Tenancy:** isolation is logical (shared process, database and Redis).

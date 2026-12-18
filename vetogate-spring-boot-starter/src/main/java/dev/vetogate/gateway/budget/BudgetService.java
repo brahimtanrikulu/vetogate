@@ -37,32 +37,39 @@ import org.springframework.stereotype.Service;
  * <p>
  * <b>Redis Cluster compatibility:</b> Every multi-key Lua invocation declares all accessed keys in
  * {@code KEYS[]} and wraps the shared identifier in a Redis hash tag ({@code {...}}) so all keys
- * touched by one script call hash to the exact same slot. Because {@code session}, {@code agent},
- * and {@code user} scopes have independent identities and cannot share a single tag without
- * hot-spotting one shard, checks are split into:
+ * touched by one script call hash to the exact same slot. A call runs:
  * <ol>
  * <li>one atomic Lua call per circuit for the loop breaker ({@code circuit} + {@code loop} keys
  * sharing {@code {<circuitTag>}}), updating the best-effort {@code circuits} listing set outside
  * the script only when a circuit trips;</li>
- * <li>one atomic Lua call per active budget scope ({@code calls} + {@code tokens} +
- * {@code duration} keys sharing {@code {<scopeTag>}}), rolling back any already-consumed earlier
- * scope if a later scope rejects the call;</li>
- * <li>one single-key Lua call per active scope when recording upstream duration.</li>
+ * <li>the budget check, which depends on {@link KeySharding}:
+ * <ul>
+ * <li>{@link KeySharding#TENANT} (default): every budget counter of a tenant shares
+ * {@code {<tenantBudgetTag>}}, so one Lua call checks all active scopes (session, agent, user)
+ * and consumes them only when none rejects. A rejected call changes no counter.</li>
+ * <li>{@link KeySharding#SCOPE}: each scope has its own {@code {<scopeTag>}} and is checked in its
+ * own Lua call; when a later scope rejects, already-consumed earlier scopes are rolled back.</li>
+ * </ul></li>
+ * <li>recording upstream duration: one Lua call for all scopes ({@code TENANT}) or one per scope
+ * ({@code SCOPE}).</li>
  * </ol>
  * <p>
  * <b>Key layout</b> (where {@code <tenantPrefix>} is empty in single-tenant mode or
- * {@code t:<tenantId>:} when multi-tenancy is enabled):
+ * {@code t:<tenantId>:} when multi-tenancy is enabled, and {@code <tenantBudgetTag>} is {@code b}
+ * or {@code t:<tenantId>:b}):
  * <ul>
  * <li>{@code vg:{<tenantPrefix>c:<circuitId>}:circuit} — open circuit JSON payload (TTL = cooldown)</li>
  * <li>{@code vg:{<tenantPrefix>c:<circuitId>}:loop:<argsHash>} — loop counter (TTL = loop window)</li>
  * <li>{@code vg:circuits} / {@code vg:t:<tenantId>:circuits} — set of open circuit IDs for admin listing</li>
- * <li>{@code vg:{<tenantPrefix><scope>:<scopeHash>}:calls} — Redis Hash ({@code b}, {@code c}, {@code p})
- * for current and previous window call counts</li>
- * <li>{@code vg:{<tenantPrefix><scope>:<scopeHash>}:tokens} — Redis Hash ({@code b}, {@code c})
- * for current fixed-window declared tokens</li>
- * <li>{@code vg:{<tenantPrefix><scope>:<scopeHash>}:duration} — Redis Hash ({@code b}, {@code c})
- * for current fixed-window cumulative upstream duration (ms)</li>
+ * <li>{@code <base>calls} — Redis Hash ({@code b}, {@code c}, {@code p}) for current and previous
+ * window call counts</li>
+ * <li>{@code <base>tokens} — Redis Hash ({@code b}, {@code c}) for current fixed-window declared tokens</li>
+ * <li>{@code <base>duration} — Redis Hash ({@code b}, {@code c}) for current fixed-window cumulative
+ * upstream duration (ms)</li>
  * </ul>
+ * where {@code <base>} is {@code vg:{<tenantBudgetTag>}:<scope>:<scopeHash>:} with
+ * {@code TENANT} sharding and {@code vg:{<tenantPrefix><scope>:<scopeHash>}:} with {@code SCOPE}
+ * sharding.
  * Keys from older layouts expire naturally via TTL without migration.
  * <p>
  * <b>Window modes:</b> Time windows are computed from Redis {@code TIME} to avoid clock skew across
@@ -113,16 +120,17 @@ public class BudgetService {
             return {'OK'}
             """;
 
-    // Atomic per-scope budget check and consumption (fixed or sliding call window; fixed tokens & duration).
-    // KEYS[1] = vg:{<scopeTag>}:calls, KEYS[2] = vg:{<scopeTag>}:tokens, KEYS[3] = vg:{<scopeTag>}:duration.
-    private static final String CHECK_AND_CONSUME_SCOPE_LUA = """
-            local scopeName = ARGV[1]
-            local budgetWindowMs = tonumber(ARGV[2])
-            local windowMode = ARGV[3]
-            local declaredTokens = tonumber(ARGV[4])
-            local callsLimit = tonumber(ARGV[5])
-            local tokensLimit = tonumber(ARGV[6])
-            local durationLimit = tonumber(ARGV[7])
+    // Atomic multi-scope budget check and consumption (fixed or sliding call window; fixed tokens & duration).
+    // Every scope is checked first; counters are written only when no scope rejects, so a rejected call
+    // changes nothing. All KEYS must hash to one slot (KeySharding.TENANT, or one scope per call).
+    // KEYS[3i-2..3i] = calls, tokens, duration keys of scope i.
+    // ARGV = windowMs, windowMode, declaredTokens, then per scope: name, callsLimit, tokensLimit, durationLimitMs.
+    // Returns {'OK', bucket_1, ..., bucket_n} or {'BUDGET', scope, metric, limit, retryAfterSeconds}.
+    private static final String CHECK_AND_CONSUME_SCOPES_LUA = """
+            local budgetWindowMs = tonumber(ARGV[1])
+            local windowMode = ARGV[2]
+            local declaredTokens = tonumber(ARGV[3])
+            local scopeCount = math.floor(#KEYS / 3)
 
             local now = redis.call('TIME')
             local nowMs = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
@@ -137,103 +145,127 @@ public class BudgetService {
             end
             local fixedRetryAfterStr = string.format('%.0f', math.ceil(remainingMs / 1000))
 
-            local callsVals = redis.call('HMGET', KEYS[1], 'b', 'c', 'p')
-            local savedCallBucket = tonumber(callsVals[1])
-            local savedCurrCalls = tonumber(callsVals[2]) or 0
-            local savedPrevCalls = tonumber(callsVals[3]) or 0
+            local states = {}
+            for i = 1, scopeCount do
+                local callsKey = KEYS[3 * i - 2]
+                local tokensKey = KEYS[3 * i - 1]
+                local durationKey = KEYS[3 * i]
+                local argBase = 3 + 4 * (i - 1)
+                local scopeName = ARGV[argBase + 1]
+                local callsLimit = tonumber(ARGV[argBase + 2])
+                local tokensLimit = tonumber(ARGV[argBase + 3])
+                local durationLimit = tonumber(ARGV[argBase + 4])
 
-            local prevCalls = 0
-            local currCalls = 0
-            if savedCallBucket ~= nil then
-                if savedCallBucket == bucket then
-                    currCalls = savedCurrCalls
-                    prevCalls = savedPrevCalls
-                elseif savedCallBucket == bucket - 1 then
-                    currCalls = 0
-                    prevCalls = savedCurrCalls
-                elseif savedCallBucket > bucket then
-                    currCalls = savedCurrCalls
-                    prevCalls = savedPrevCalls
+                local callsVals = redis.call('HMGET', callsKey, 'b', 'c', 'p')
+                local savedCallBucket = tonumber(callsVals[1])
+                local savedCurrCalls = tonumber(callsVals[2]) or 0
+                local savedPrevCalls = tonumber(callsVals[3]) or 0
+
+                local prevCalls = 0
+                local currCalls = 0
+                if savedCallBucket ~= nil then
+                    if savedCallBucket == bucket then
+                        currCalls = savedCurrCalls
+                        prevCalls = savedPrevCalls
+                    elseif savedCallBucket == bucket - 1 then
+                        currCalls = 0
+                        prevCalls = savedCurrCalls
+                    elseif savedCallBucket > bucket then
+                        currCalls = savedCurrCalls
+                        prevCalls = savedPrevCalls
+                    end
                 end
-            end
 
-            if callsLimit > 0 then
-                if windowMode == 'sliding' then
-                    local weightNum = budgetWindowMs - elapsedMs
-                    if weightNum < 0 then
-                        weightNum = 0
-                    end
-                    local exceeded
-                    if callsLimit <= 1000000000 and budgetWindowMs <= 86400000 then
-                        exceeded = (prevCalls * weightNum + (currCalls + 1) * budgetWindowMs) > (callsLimit * budgetWindowMs)
-                    else
-                        exceeded = (prevCalls * (weightNum / budgetWindowMs) + currCalls + 1) > callsLimit
-                    end
-                    if exceeded then
-                        local waitMs = remainingMs
-                        if currCalls + 1 <= callsLimit and prevCalls > 0 then
-                            local allowedPrevScaled = (callsLimit - currCalls - 1) * budgetWindowMs
-                            local maxWeightNum = math.floor(allowedPrevScaled / prevCalls)
-                            local neededElapsed = budgetWindowMs - maxWeightNum
-                            local candidateWait = neededElapsed - elapsedMs
-                            if candidateWait > 0 and candidateWait < waitMs then
-                                waitMs = candidateWait
+                if callsLimit > 0 then
+                    if windowMode == 'sliding' then
+                        local weightNum = budgetWindowMs - elapsedMs
+                        if weightNum < 0 then
+                            weightNum = 0
+                        end
+                        local exceeded
+                        if callsLimit <= 1000000000 and budgetWindowMs <= 86400000 then
+                            exceeded = (prevCalls * weightNum + (currCalls + 1) * budgetWindowMs) > (callsLimit * budgetWindowMs)
+                        else
+                            exceeded = (prevCalls * (weightNum / budgetWindowMs) + currCalls + 1) > callsLimit
+                        end
+                        if exceeded then
+                            local waitMs = remainingMs
+                            if currCalls + 1 <= callsLimit and prevCalls > 0 then
+                                local allowedPrevScaled = (callsLimit - currCalls - 1) * budgetWindowMs
+                                local maxWeightNum = math.floor(allowedPrevScaled / prevCalls)
+                                local neededElapsed = budgetWindowMs - maxWeightNum
+                                local candidateWait = neededElapsed - elapsedMs
+                                if candidateWait > 0 and candidateWait < waitMs then
+                                    waitMs = candidateWait
+                                end
                             end
+                            if waitMs < 1 then
+                                waitMs = 1
+                            end
+                            local slidingRetryAfterStr = string.format('%.0f', math.ceil(waitMs / 1000))
+                            return {'BUDGET', scopeName, 'calls', string.format('%.0f', callsLimit), slidingRetryAfterStr}
                         end
-                        if waitMs < 1 then
-                            waitMs = 1
+                    else
+                        if currCalls + 1 > callsLimit then
+                            return {'BUDGET', scopeName, 'calls', string.format('%.0f', callsLimit), fixedRetryAfterStr}
                         end
-                        local slidingRetryAfterStr = string.format('%.0f', math.ceil(waitMs / 1000))
-                        return {'BUDGET', scopeName, 'calls', string.format('%.0f', callsLimit), slidingRetryAfterStr}
-                    end
-                else
-                    if currCalls + 1 > callsLimit then
-                        return {'BUDGET', scopeName, 'calls', string.format('%.0f', callsLimit), fixedRetryAfterStr}
                     end
                 end
-            end
 
-            local tokensVals = redis.call('HMGET', KEYS[2], 'b', 'c')
-            local savedTokenBucket = tonumber(tokensVals[1])
-            local currTokens = (savedTokenBucket ~= nil and savedTokenBucket >= bucket) and (tonumber(tokensVals[2]) or 0) or 0
-            if tokensLimit > 0 and (currTokens + declaredTokens > tokensLimit) then
-                return {'BUDGET', scopeName, 'tokens', string.format('%.0f', tokensLimit), fixedRetryAfterStr}
-            end
-
-            if durationLimit > 0 then
-                local durVals = redis.call('HMGET', KEYS[3], 'b', 'c')
-                local savedDurBucket = tonumber(durVals[1])
-                local currDuration = (savedDurBucket ~= nil and savedDurBucket >= bucket) and (tonumber(durVals[2]) or 0) or 0
-                if currDuration >= durationLimit then
-                    return {'BUDGET', scopeName, 'duration', string.format('%.0f', durationLimit), fixedRetryAfterStr}
+                local tokensVals = redis.call('HMGET', tokensKey, 'b', 'c')
+                local savedTokenBucket = tonumber(tokensVals[1])
+                local currTokens = (savedTokenBucket ~= nil and savedTokenBucket >= bucket) and (tonumber(tokensVals[2]) or 0) or 0
+                if tokensLimit > 0 and (currTokens + declaredTokens > tokensLimit) then
+                    return {'BUDGET', scopeName, 'tokens', string.format('%.0f', tokensLimit), fixedRetryAfterStr}
                 end
+
+                if durationLimit > 0 then
+                    local durVals = redis.call('HMGET', durationKey, 'b', 'c')
+                    local savedDurBucket = tonumber(durVals[1])
+                    local currDuration = (savedDurBucket ~= nil and savedDurBucket >= bucket) and (tonumber(durVals[2]) or 0) or 0
+                    if currDuration >= durationLimit then
+                        return {'BUDGET', scopeName, 'duration', string.format('%.0f', durationLimit), fixedRetryAfterStr}
+                    end
+                end
+
+                states[i] = {
+                    callsKey = callsKey,
+                    tokensKey = tokensKey,
+                    savedCallBucket = savedCallBucket,
+                    currCalls = currCalls,
+                    prevCalls = prevCalls,
+                    savedTokenBucket = savedTokenBucket,
+                    currTokens = currTokens
+                }
             end
 
-            local newCurrCalls = currCalls + 1
             local callsExpireAtMs = (windowMode == 'sliding')
                     and ((bucket + 2) * budgetWindowMs + 5000)
                     or (windowEndMs + 5000)
-            local targetCallBucketStr = (savedCallBucket ~= nil and savedCallBucket > bucket)
-                    and string.format('%.0f', savedCallBucket)
-                    or bucketStr
-            redis.call('HSET', KEYS[1],
-                    'b', targetCallBucketStr,
-                    'c', string.format('%.0f', newCurrCalls),
-                    'p', string.format('%.0f', prevCalls))
-            redis.call('PEXPIREAT', KEYS[1], string.format('%.0f', callsExpireAtMs))
-
-            if declaredTokens > 0 then
-                local newCurrTokens = currTokens + declaredTokens
-                local targetTokenBucketStr = (savedTokenBucket ~= nil and savedTokenBucket > bucket)
-                        and string.format('%.0f', savedTokenBucket)
+            local result = {'OK'}
+            for i = 1, scopeCount do
+                local st = states[i]
+                local targetCallBucketStr = (st.savedCallBucket ~= nil and st.savedCallBucket > bucket)
+                        and string.format('%.0f', st.savedCallBucket)
                         or bucketStr
-                redis.call('HSET', KEYS[2],
-                        'b', targetTokenBucketStr,
-                        'c', string.format('%.0f', newCurrTokens))
-                redis.call('PEXPIREAT', KEYS[2], string.format('%.0f', windowEndMs + 5000))
-            end
+                redis.call('HSET', st.callsKey,
+                        'b', targetCallBucketStr,
+                        'c', string.format('%.0f', st.currCalls + 1),
+                        'p', string.format('%.0f', st.prevCalls))
+                redis.call('PEXPIREAT', st.callsKey, string.format('%.0f', callsExpireAtMs))
 
-            return {'OK', targetCallBucketStr}
+                if declaredTokens > 0 then
+                    local targetTokenBucketStr = (st.savedTokenBucket ~= nil and st.savedTokenBucket > bucket)
+                            and string.format('%.0f', st.savedTokenBucket)
+                            or bucketStr
+                    redis.call('HSET', st.tokensKey,
+                            'b', targetTokenBucketStr,
+                            'c', string.format('%.0f', st.currTokens + declaredTokens))
+                    redis.call('PEXPIREAT', st.tokensKey, string.format('%.0f', windowEndMs + 5000))
+                end
+                result[i + 1] = targetCallBucketStr
+            end
+            return result
             """;
 
     // Best-effort rollback of a previously consumed scope when a later scope rejects the call.
@@ -274,8 +306,8 @@ public class BudgetService {
             return 1
             """;
 
-    // Adds elapsed upstream duration (ms) to a single scope's fixed-window duration counter.
-    // KEYS[1] = vg:{<scopeTag>}:duration.
+    // Adds elapsed upstream duration (ms) to each given fixed-window duration counter.
+    // KEYS[i] = duration key of scope i (all in one hash slot).
     private static final String RECORD_DURATION_SCOPE_LUA = """
             local budgetWindowMs = tonumber(ARGV[1])
             local durationMs = tonumber(ARGV[2])
@@ -286,14 +318,16 @@ public class BudgetService {
             local bucketStr = string.format('%.0f', bucket)
             local expireAtStr = string.format('%.0f', (bucket + 1) * budgetWindowMs + 5000)
 
-            local durVals = redis.call('HMGET', KEYS[1], 'b', 'c')
-            local savedBucket = tonumber(durVals[1])
-            local curr = (savedBucket ~= nil and savedBucket >= bucket) and (tonumber(durVals[2]) or 0) or 0
-            local targetBucketStr = (savedBucket ~= nil and savedBucket > bucket)
-                    and string.format('%.0f', savedBucket)
-                    or bucketStr
-            redis.call('HSET', KEYS[1], 'b', targetBucketStr, 'c', string.format('%.0f', curr + durationMs))
-            redis.call('PEXPIREAT', KEYS[1], expireAtStr)
+            for i = 1, #KEYS do
+                local durVals = redis.call('HMGET', KEYS[i], 'b', 'c')
+                local savedBucket = tonumber(durVals[1])
+                local curr = (savedBucket ~= nil and savedBucket >= bucket) and (tonumber(durVals[2]) or 0) or 0
+                local targetBucketStr = (savedBucket ~= nil and savedBucket > bucket)
+                        and string.format('%.0f', savedBucket)
+                        or bucketStr
+                redis.call('HSET', KEYS[i], 'b', targetBucketStr, 'c', string.format('%.0f', curr + durationMs))
+                redis.call('PEXPIREAT', KEYS[i], expireAtStr)
+            end
             return 1
             """;
 
@@ -301,8 +335,8 @@ public class BudgetService {
     private static final DefaultRedisScript<List> CHECK_LOOP_SCRIPT = script(CHECK_LOOP_LUA, List.class);
 
     @SuppressWarnings("rawtypes")
-    private static final DefaultRedisScript<List> CHECK_AND_CONSUME_SCOPE_SCRIPT = script(
-            CHECK_AND_CONSUME_SCOPE_LUA, List.class);
+    private static final DefaultRedisScript<List> CHECK_AND_CONSUME_SCOPES_SCRIPT = script(
+            CHECK_AND_CONSUME_SCOPES_LUA, List.class);
 
     private static final DefaultRedisScript<Long> ROLLBACK_SCOPE_SCRIPT = script(ROLLBACK_SCOPE_LUA, Long.class);
 
@@ -401,7 +435,7 @@ public class BudgetService {
         BudgetProperties.Loop loop = properties.loop();
 
         List<String> loopScriptKeys = loopKeys(effectiveTenant, id, argsHash);
-        List<ScopeCheck> scopes = buildScopeChecks(effectiveTenant, caller, limits);
+        List<ScopeCheck> scopes = buildScopeChecks(properties.keySharding(), effectiveTenant, caller, limits);
         String windowMsStr = Long.toString(properties.window().toMillis());
         String windowModeArg = properties.windowMode() == WindowMode.SLIDING ? "sliding" : "fixed";
         String declaredTokensStr = Long.toString(declaredTokens);
@@ -429,39 +463,20 @@ public class BudgetService {
                         new IllegalStateException("Unexpected Lua loop response: " + loopCode));
             }
 
+            if (properties.keySharding() == KeySharding.TENANT) {
+                ScopeOutcome outcome = checkScopes(
+                        caller, tool, scopes, windowMsStr, windowModeArg, declaredTokensStr);
+                return outcome.finalDecision() != null ? outcome.finalDecision() : BudgetDecision.Allowed.INSTANCE;
+            }
             List<ConsumedScope> consumed = new ArrayList<>(scopes.size());
             for (ScopeCheck scope : scopes) {
-                List<?> rawScope = redis.execute(
-                        CHECK_AND_CONSUME_SCOPE_SCRIPT,
-                        scope.keys(),
-                        scope.name(),
-                        windowMsStr,
-                        windowModeArg,
-                        declaredTokensStr,
-                        Long.toString(scope.limits().calls()),
-                        Long.toString(scope.limits().tokens()),
-                        Long.toString(scope.limits().duration().toMillis()));
-                if (rawScope == null || rawScope.isEmpty()) {
+                ScopeOutcome outcome = checkScopes(
+                        caller, tool, List.of(scope), windowMsStr, windowModeArg, declaredTokensStr);
+                if (outcome.finalDecision() != null) {
                     rollbackConsumed(consumed, declaredTokens);
-                    return handleRedisFailure(caller, tool, new IllegalStateException("Empty Lua budget response"));
+                    return outcome.finalDecision();
                 }
-                String code = String.valueOf(rawScope.getFirst());
-                if ("OK".equals(code)) {
-                    consumed.add(new ConsumedScope(scope, String.valueOf(rawScope.get(1))));
-                }
-                else if ("BUDGET".equals(code)) {
-                    rollbackConsumed(consumed, declaredTokens);
-                    return new BudgetDecision.BudgetExceeded(
-                            String.valueOf(rawScope.get(1)),
-                            String.valueOf(rawScope.get(2)),
-                            parseLong(rawScope, 3),
-                            parseLong(rawScope, 4));
-                }
-                else {
-                    rollbackConsumed(consumed, declaredTokens);
-                    return handleRedisFailure(caller, tool,
-                            new IllegalStateException("Unexpected Lua budget response: " + code));
-                }
+                consumed.add(new ConsumedScope(scope, outcome.buckets().getFirst()));
             }
             return BudgetDecision.Allowed.INSTANCE;
         }
@@ -469,6 +484,53 @@ public class BudgetService {
             observation.error(e);
             return handleRedisFailure(caller, tool, e);
         }
+    }
+
+    /**
+     * Runs one atomic Lua call that checks every given scope and consumes all of them only when
+     * none rejects. All keys must hash to one Redis Cluster slot.
+     */
+    private ScopeOutcome checkScopes(
+            CallerContext caller,
+            String tool,
+            List<ScopeCheck> scopes,
+            String windowMsStr,
+            String windowModeArg,
+            String declaredTokensStr) {
+        List<String> keys = new ArrayList<>(scopes.size() * 3);
+        List<String> args = new ArrayList<>(3 + scopes.size() * 4);
+        args.add(windowMsStr);
+        args.add(windowModeArg);
+        args.add(declaredTokensStr);
+        for (ScopeCheck scope : scopes) {
+            keys.addAll(scope.keys());
+            args.add(scope.name());
+            args.add(Long.toString(scope.limits().calls()));
+            args.add(Long.toString(scope.limits().tokens()));
+            args.add(Long.toString(scope.limits().duration().toMillis()));
+        }
+        List<?> raw = redis.execute(CHECK_AND_CONSUME_SCOPES_SCRIPT, keys, args.toArray());
+        if (raw == null || raw.isEmpty()) {
+            return ScopeOutcome.rejected(handleRedisFailure(
+                    caller, tool, new IllegalStateException("Empty Lua budget response")));
+        }
+        String code = String.valueOf(raw.getFirst());
+        if ("BUDGET".equals(code)) {
+            return ScopeOutcome.rejected(new BudgetDecision.BudgetExceeded(
+                    String.valueOf(raw.get(1)),
+                    String.valueOf(raw.get(2)),
+                    parseLong(raw, 3),
+                    parseLong(raw, 4)));
+        }
+        if (!"OK".equals(code) || raw.size() != scopes.size() + 1) {
+            return ScopeOutcome.rejected(handleRedisFailure(
+                    caller, tool, new IllegalStateException("Unexpected Lua budget response: " + code)));
+        }
+        List<String> buckets = new ArrayList<>(scopes.size());
+        for (int i = 1; i < raw.size(); i++) {
+            buckets.add(String.valueOf(raw.get(i)));
+        }
+        return new ScopeOutcome(null, buckets);
     }
 
     private void indexOpenCircuitQuietly(String effectiveTenant, String circuitId) {
@@ -501,22 +563,23 @@ public class BudgetService {
     }
 
     private static List<ScopeCheck> buildScopeChecks(
+            KeySharding sharding,
             String effectiveTenant,
             CallerContext caller,
             BudgetProperties.Limits limits) {
         List<ScopeCheck> scopes = new ArrayList<>(3);
         scopes.add(new ScopeCheck(
                 "session",
-                scopeKeys(effectiveTenant, "session", scopeIdHash(caller.sessionId())),
+                scopeKeys(sharding, effectiveTenant, "session", scopeIdHash(caller.sessionId())),
                 limits.session()));
         scopes.add(new ScopeCheck(
                 "agent",
-                scopeKeys(effectiveTenant, "agent", scopeIdHash(caller.agentId())),
+                scopeKeys(sharding, effectiveTenant, "agent", scopeIdHash(caller.agentId())),
                 limits.agent()));
         if (caller.onBehalfOf() != null) {
             scopes.add(new ScopeCheck(
                     "user",
-                    scopeKeys(effectiveTenant, "user", scopeIdHash(caller.onBehalfOf())),
+                    scopeKeys(sharding, effectiveTenant, "user", scopeIdHash(caller.onBehalfOf())),
                     limits.user()));
         }
         return scopes;
@@ -543,19 +606,21 @@ public class BudgetService {
         String effectiveTenant = effectiveTenant(caller.tenantId());
         String windowMsStr = Long.toString(properties.window().toMillis());
         String durationMsStr = Long.toString(durationMs);
+        KeySharding sharding = properties.keySharding();
         List<String> durationKeys = new ArrayList<>(3);
-        durationKeys.add(scopeDurationKey(effectiveTenant, "session", scopeIdHash(caller.sessionId())));
-        durationKeys.add(scopeDurationKey(effectiveTenant, "agent", scopeIdHash(caller.agentId())));
+        durationKeys.add(scopeDurationKey(sharding, effectiveTenant, "session", scopeIdHash(caller.sessionId())));
+        durationKeys.add(scopeDurationKey(sharding, effectiveTenant, "agent", scopeIdHash(caller.agentId())));
         if (caller.onBehalfOf() != null) {
-            durationKeys.add(scopeDurationKey(effectiveTenant, "user", scopeIdHash(caller.onBehalfOf())));
+            durationKeys.add(scopeDurationKey(sharding, effectiveTenant, "user", scopeIdHash(caller.onBehalfOf())));
         }
         try {
-            for (String durationKey : durationKeys) {
-                redis.execute(
-                        RECORD_DURATION_SCOPE_SCRIPT,
-                        List.of(durationKey),
-                        windowMsStr,
-                        durationMsStr);
+            if (sharding == KeySharding.TENANT) {
+                redis.execute(RECORD_DURATION_SCOPE_SCRIPT, durationKeys, windowMsStr, durationMsStr);
+            }
+            else {
+                for (String durationKey : durationKeys) {
+                    redis.execute(RECORD_DURATION_SCOPE_SCRIPT, List.of(durationKey), windowMsStr, durationMsStr);
+                }
             }
         }
         catch (DataAccessException | RedisException e) {
@@ -690,13 +755,24 @@ public class BudgetService {
                 : "t:" + tenantId + ":" + scopeName + ":" + scopeHash;
     }
 
-    static List<String> scopeKeys(String tenantId, String scopeName, String scopeHash) {
-        String base = "vg:{" + scopeTag(tenantId, scopeName, scopeHash) + "}:";
+    static String tenantBudgetTag(String tenantId) {
+        return (tenantId == null || tenantId.isEmpty()) ? "b" : "t:" + tenantId + ":b";
+    }
+
+    /** Common prefix of one scope's counter keys, ending with {@code ':'}. */
+    static String scopeKeyBase(KeySharding sharding, String tenantId, String scopeName, String scopeHash) {
+        return sharding == KeySharding.TENANT
+                ? "vg:{" + tenantBudgetTag(tenantId) + "}:" + scopeName + ":" + scopeHash + ":"
+                : "vg:{" + scopeTag(tenantId, scopeName, scopeHash) + "}:";
+    }
+
+    static List<String> scopeKeys(KeySharding sharding, String tenantId, String scopeName, String scopeHash) {
+        String base = scopeKeyBase(sharding, tenantId, scopeName, scopeHash);
         return List.of(base + "calls", base + "tokens", base + "duration");
     }
 
-    static String scopeDurationKey(String tenantId, String scopeName, String scopeHash) {
-        return "vg:{" + scopeTag(tenantId, scopeName, scopeHash) + "}:duration";
+    static String scopeDurationKey(KeySharding sharding, String tenantId, String scopeName, String scopeHash) {
+        return scopeKeyBase(sharding, tenantId, scopeName, scopeHash) + "duration";
     }
 
     /** Computes the 32-hex-character circuit ID from the {@code (agentId, onBehalfOf, tool)} triple. */
@@ -850,5 +926,17 @@ public class BudgetService {
     }
 
     private record ConsumedScope(ScopeCheck scope, String bucket) {
+    }
+
+    /**
+     * Result of one scope script call: {@code finalDecision} is set when the call must not proceed
+     * (budget exceeded, or the Redis failure decision); otherwise {@code buckets} holds the
+     * consumed call bucket of each scope, in order.
+     */
+    private record ScopeOutcome(BudgetDecision finalDecision, List<String> buckets) {
+
+        static ScopeOutcome rejected(BudgetDecision decision) {
+            return new ScopeOutcome(decision, List.of());
+        }
     }
 }
