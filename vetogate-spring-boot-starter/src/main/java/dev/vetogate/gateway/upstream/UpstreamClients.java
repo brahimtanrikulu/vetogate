@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import dev.vetogate.gateway.observability.TraceHeaders;
 import dev.vetogate.gateway.security.CallerContext;
 import dev.vetogate.gateway.web.CorrelationIdFilter;
 import io.modelcontextprotocol.client.transport.ServerParameters;
@@ -22,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,16 +43,22 @@ public class UpstreamClients implements DisposableBean {
 
     private static final ScopedValue<CallerContext> CALLER = ScopedValue.newInstance();
 
+    /** Transport context key holding the trace headers captured on the calling thread. */
+    static final String TRACE_HEADERS_KEY = "vetogate.traceHeaders";
+
     private final Map<String, McpSyncClient> clients = new LinkedHashMap<>();
 
     private final List<AutoCloseable> processes = new ArrayList<>();
 
-    public UpstreamClients(UpstreamProperties properties) {
+    private final TraceHeaders traceHeaders;
+
+    public UpstreamClients(UpstreamProperties properties, ObjectProvider<TraceHeaders> traceHeaders) {
+        this.traceHeaders = traceHeaders.getIfAvailable(TraceHeaders::none);
         try {
             properties.upstreams().forEach((name, upstream) -> clients.put(name, McpClient
                     .sync(transport(name, upstream))
                     .clientInfo(McpSchema.Implementation.builder("vetogate", "0.1.0").build())
-                    .transportContextProvider(UpstreamClients::currentContext)
+                    .transportContextProvider(this::currentContext)
                     .build()));
         }
         catch (RuntimeException e) {
@@ -88,9 +96,13 @@ public class UpstreamClients implements DisposableBean {
     private McpClientTransport transport(String name, UpstreamProperties.Upstream upstream) {
         if (!upstream.isStdio()) {
             return HttpClientMcpTransport.builder(upstream.url())
-                    .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) ->
-                            CallerContext.from(context).ifPresent(caller ->
-                                    headers.set(CorrelationIdFilter.HEADER, caller.correlationId()))))
+                    .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) -> {
+                        CallerContext.from(context).ifPresent(caller ->
+                                headers.set(CorrelationIdFilter.HEADER, caller.correlationId()));
+                        if (context.get(TRACE_HEADERS_KEY) instanceof Map<?, ?> trace) {
+                            trace.forEach((key, value) -> headers.set(String.valueOf(key), String.valueOf(value)));
+                        }
+                    }))
                     .build();
         }
         ServerParameters parameters = ServerParameters.builder(upstream.command())
@@ -105,9 +117,17 @@ public class UpstreamClients implements DisposableBean {
         return transport;
     }
 
-    private static McpTransportContext currentContext() {
-        return CALLER.isBound()
-                ? McpTransportContext.create(Map.of(CallerContext.KEY, CALLER.get()))
-                : McpTransportContext.EMPTY;
+    // Runs on the calling thread, inside the upstream call's span, so the trace headers are read here.
+    private McpTransportContext currentContext() {
+        if (!CALLER.isBound()) {
+            return McpTransportContext.EMPTY;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(CallerContext.KEY, CALLER.get());
+        Map<String, String> trace = traceHeaders.current();
+        if (!trace.isEmpty()) {
+            values.put(TRACE_HEADERS_KEY, trace);
+        }
+        return McpTransportContext.create(values);
     }
 }

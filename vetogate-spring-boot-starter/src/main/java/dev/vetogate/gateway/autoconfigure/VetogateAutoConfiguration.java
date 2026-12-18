@@ -114,7 +114,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         UiController.class,
         UpstreamClients.class,
         UpstreamInvoker.class,
-        CorrelationIdFilter.class
+        CorrelationIdFilter.class,
+        VetogateTracingConfiguration.class
 })
 public class VetogateAutoConfiguration {
 }

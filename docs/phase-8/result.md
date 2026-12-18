@@ -89,7 +89,8 @@ Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyag
 ## Known gaps
 
 - **Helm chart** has not been installed on a real Kubernetes cluster.
-- **Tracing:** trace context is not passed on to upstream MCP servers.
+- **Tracing:** trace headers reach HTTP upstreams only when tracing export is on (`otel` profile);
+  stdio upstreams get none.
 - **Budgets:** with Redis Cluster hash tags, session, agent and user scopes are checked in separate
   script calls. When a later scope rejects, the earlier scopes are rolled back, so one rejected
   call is not atomic across all three scopes. The concurrent load test still stops exactly at the

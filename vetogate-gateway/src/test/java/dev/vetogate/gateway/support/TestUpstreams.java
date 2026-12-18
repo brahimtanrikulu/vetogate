@@ -95,6 +95,20 @@ public final class TestUpstreams {
         }
     }
 
+    /** {@code traceparent} headers received by a test upstream, in arrival order. */
+    public static final class SeenTraceParents {
+
+        private final List<String> values = new CopyOnWriteArrayList<>();
+
+        public List<String> values() {
+            return List.copyOf(values);
+        }
+
+        void add(String value) {
+            values.add(value);
+        }
+    }
+
     /** Intentionally not annotated with {@code @Configuration} so gateway component scanning ignores it. */
     static class HeaderRecorder {
 
@@ -104,7 +118,12 @@ public final class TestUpstreams {
         }
 
         @Bean
-        OncePerRequestFilter correlationRecorder(SeenCorrelationIds seen) {
+        SeenTraceParents seenTraceParents() {
+            return new SeenTraceParents();
+        }
+
+        @Bean
+        OncePerRequestFilter correlationRecorder(SeenCorrelationIds seen, SeenTraceParents traceParents) {
             return new OncePerRequestFilter() {
                 @Override
                 protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -112,6 +131,10 @@ public final class TestUpstreams {
                     String id = request.getHeader("X-Correlation-Id");
                     if (id != null) {
                         seen.add(id);
+                    }
+                    String traceParent = request.getHeader("traceparent");
+                    if (traceParent != null) {
+                        traceParents.add(traceParent);
                     }
                     chain.doFilter(request, response);
                 }
