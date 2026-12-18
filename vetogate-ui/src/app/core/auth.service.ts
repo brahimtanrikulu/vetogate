@@ -15,6 +15,44 @@ export type TokenValidationResult =
 
 const STORAGE_KEY = 'vetogate.auth.token';
 const OIDC_PENDING_STORAGE_KEY = 'vetogate.oidc.pending';
+export const OIDC_SESSION_STORAGE_KEY = 'vetogate.oidc.session';
+export const OIDC_RESUME_STORAGE_KEY = 'vetogate.oidc.resume';
+
+/** What a single sign-on login leaves behind for renewing the session and signing out. */
+export interface OidcSession {
+  readonly clientId: string;
+  readonly idToken: string | null;
+  readonly endSessionEndpoint: string | null;
+}
+
+function parseOidcSession(raw: string | null): OidcSession | null {
+  if (raw === null) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    const record = parsed as Record<string, unknown>;
+    const clientId = record['clientId'];
+    const idToken = record['idToken'];
+    const endSessionEndpoint = record['endSessionEndpoint'];
+    if (typeof clientId !== 'string' || clientId.length === 0) {
+      return null;
+    }
+    return {
+      clientId,
+      idToken: typeof idToken === 'string' && idToken.length > 0 ? idToken : null,
+      endSessionEndpoint:
+        typeof endSessionEndpoint === 'string' && endSessionEndpoint.length > 0
+          ? endSessionEndpoint
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
 const BASE64URL_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
 
@@ -205,17 +243,73 @@ export class AuthService {
       return null;
     }
     if (currentClaims.exp * 1000 <= Date.now()) {
-      this.logout();
+      this.expire();
       return null;
     }
     return currentToken;
   }
 
+  /** Signs out on request: clears the token and every single sign-on record. */
   logout(): void {
     this.clearStorage();
     this.clearOidcPending();
+    this.removeItem(OIDC_SESSION_STORAGE_KEY);
+    this.removeItem(OIDC_RESUME_STORAGE_KEY);
     this.tokenSignal.set(null);
     this.claimsSignal.set(null);
+  }
+
+  /**
+   * Ends a session whose token expired or was refused. If it came from single sign-on, the login
+   * page may try once to renew it silently at the identity provider.
+   */
+  expire(): void {
+    const wasOidc = this.oidcSession() !== null;
+    this.logout();
+    if (wasOidc) {
+      this.setItem(OIDC_RESUME_STORAGE_KEY, '1');
+    }
+  }
+
+  /** Records a completed single sign-on login. */
+  setOidcSession(session: OidcSession): void {
+    this.setItem(OIDC_SESSION_STORAGE_KEY, JSON.stringify(session));
+  }
+
+  /** Returns the single sign-on record of the current session, if any. */
+  oidcSession(): OidcSession | null {
+    return parseOidcSession(this.getItem(OIDC_SESSION_STORAGE_KEY));
+  }
+
+  /** Returns true once after an expired single sign-on session, then forgets it. */
+  consumeOidcResume(): boolean {
+    const requested = this.getItem(OIDC_RESUME_STORAGE_KEY) === '1';
+    this.removeItem(OIDC_RESUME_STORAGE_KEY);
+    return requested;
+  }
+
+  private getItem(key: string): string | null {
+    try {
+      return globalThis.sessionStorage?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private setItem(key: string, value: string): void {
+    try {
+      globalThis.sessionStorage?.setItem(key, value);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
+  }
+
+  private removeItem(key: string): void {
+    try {
+      globalThis.sessionStorage?.removeItem(key);
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts
+    }
   }
 
   private restoreFromSessionStorage(): void {

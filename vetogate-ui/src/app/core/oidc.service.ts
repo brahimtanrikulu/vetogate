@@ -10,6 +10,28 @@ export const OIDC_PENDING_STORAGE_KEY = 'vetogate.oidc.pending';
 
 const MAX_PENDING_AGE_MS = 10 * 60 * 1000;
 const CALLBACK_PATH = '/approvals/callback';
+const POST_LOGOUT_PATH = '/approvals/login';
+
+// Errors an identity provider returns to prompt=none when the user must interact.
+const INTERACTION_REQUIRED_ERRORS = new Set([
+  'login_required',
+  'interaction_required',
+  'consent_required',
+  'account_selection_required',
+]);
+
+/** A silent sign-in (prompt=none) could not finish because the user has to sign in again. */
+export class SilentLoginRequiredError extends Error {
+  constructor(readonly returnUrl: string) {
+    super('Your session has ended. Sign in again.');
+    this.name = 'SilentLoginRequiredError';
+  }
+}
+
+export interface BeginLoginOptions {
+  /** Ask the identity provider not to show any page (prompt=none). */
+  readonly silent?: boolean;
+}
 
 export interface OidcCallbackParams {
   readonly code?: string | null;
@@ -27,11 +49,14 @@ interface OidcPendingRecord {
   readonly redirectUri: string;
   readonly returnUrl: string;
   readonly createdAt: number;
+  readonly silent: boolean;
+  readonly endSessionEndpoint: string | null;
 }
 
 interface ValidatedDiscovery {
   readonly authorizationEndpoint: URL;
   readonly tokenEndpoint: URL;
+  readonly endSessionEndpoint: URL | null;
 }
 
 function stripSingleTrailingSlash(value: string): string {
@@ -95,7 +120,19 @@ function parseDiscoveryDocument(
     }
   }
 
-  return { authorizationEndpoint, tokenEndpoint };
+  // Optional. Ignored unless it is a valid URL on the issuer's origin.
+  let endSessionEndpoint: URL | null = null;
+  const rawEndSession = rawDoc['end_session_endpoint'];
+  if (rawEndSession !== undefined && rawEndSession !== null) {
+    try {
+      const parsed = parseHttpUrl(rawEndSession, 'end_session_endpoint');
+      endSessionEndpoint = parsed.origin === configuredIssuerOrigin ? parsed : null;
+    } catch {
+      endSessionEndpoint = null;
+    }
+  }
+
+  return { authorizationEndpoint, tokenEndpoint, endSessionEndpoint };
 }
 
 function parsePendingRecord(raw: string): OidcPendingRecord | null {
@@ -112,6 +149,8 @@ function parsePendingRecord(raw: string): OidcPendingRecord | null {
     const redirectUri = parsed['redirectUri'];
     const returnUrl = parsed['returnUrl'];
     const createdAt = parsed['createdAt'];
+    const silent = parsed['silent'];
+    const endSessionEndpoint = parsed['endSessionEndpoint'];
 
     if (
       typeof state !== 'string' ||
@@ -142,6 +181,11 @@ function parsePendingRecord(raw: string): OidcPendingRecord | null {
       redirectUri,
       returnUrl,
       createdAt,
+      silent: silent === true,
+      endSessionEndpoint:
+        typeof endSessionEndpoint === 'string' && endSessionEndpoint.length > 0
+          ? endSessionEndpoint
+          : null,
     };
   } catch {
     return null;
@@ -178,7 +222,11 @@ export class OidcService {
   private readonly auth = inject(AuthService);
   private readonly browserLocation = inject(BrowserLocation);
 
-  async beginLogin(config: OidcConfig, returnUrl: string): Promise<void> {
+  async beginLogin(
+    config: OidcConfig,
+    returnUrl: string,
+    options: BeginLoginOptions = {},
+  ): Promise<void> {
     const normalizedIssuer = stripSingleTrailingSlash(config.issuer.trim());
     const issuerUrl = parseHttpUrl(normalizedIssuer, 'issuer');
     const clientId = config.clientId.trim();
@@ -212,6 +260,8 @@ export class OidcService {
       redirectUri,
       returnUrl: safeReturnUrl,
       createdAt: Date.now(),
+      silent: options.silent === true,
+      endSessionEndpoint: discovery.endSessionEndpoint?.toString() ?? null,
     };
 
     this.writePendingRecord(pending);
@@ -226,6 +276,9 @@ export class OidcService {
     params.set('nonce', nonce);
     params.set('code_challenge', challenge);
     params.set('code_challenge_method', 'S256');
+    if (options.silent === true) {
+      params.set('prompt', 'none');
+    }
     authorizeUrl.search = params.toString();
 
     this.browserLocation.assign(authorizeUrl.toString());
@@ -235,6 +288,9 @@ export class OidcService {
     const pending = this.consumePendingRecord();
 
     const errorCode = params.error?.trim() ?? '';
+    if (pending !== null && pending.silent && INTERACTION_REQUIRED_ERRORS.has(errorCode)) {
+      throw new SilentLoginRequiredError(sanitizeReturnUrl(pending.returnUrl));
+    }
     if (errorCode.length > 0) {
       const description = params.errorDescription?.trim() ?? '';
       const message =
@@ -304,7 +360,42 @@ export class OidcService {
       throw new Error(validation.error);
     }
 
+    const idToken = tokenResponse['id_token'];
+    this.auth.setOidcSession({
+      clientId: pending.clientId,
+      idToken: typeof idToken === 'string' && idToken.trim().length > 0 ? idToken.trim() : null,
+      endSessionEndpoint: pending.endSessionEndpoint,
+    });
+
     return sanitizeReturnUrl(pending.returnUrl);
+  }
+
+  /**
+   * Signs out locally and, when the identity provider supports it, at the identity provider too
+   * (OpenID Connect RP-initiated logout). Returns true when the browser is being redirected.
+   */
+  beginLogout(): boolean {
+    const session = this.auth.oidcSession();
+    this.auth.logout();
+    if (session === null || session.endSessionEndpoint === null || session.idToken === null) {
+      return false;
+    }
+    let logoutUrl: URL;
+    try {
+      logoutUrl = new URL(session.endSessionEndpoint);
+    } catch {
+      return false;
+    }
+    const params = new URLSearchParams(logoutUrl.search);
+    params.set('id_token_hint', session.idToken);
+    params.set('client_id', session.clientId);
+    params.set(
+      'post_logout_redirect_uri',
+      `${stripSingleTrailingSlash(this.browserLocation.origin())}${POST_LOGOUT_PATH}`,
+    );
+    logoutUrl.search = params.toString();
+    this.browserLocation.assign(logoutUrl.toString());
+    return true;
   }
 
   private writePendingRecord(record: OidcPendingRecord): void {

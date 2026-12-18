@@ -22,6 +22,9 @@ spring:
                 - authorization_code
               redirect-uris:
                 - ${VETOGATE_IDP_UI_REDIRECT:http://localhost:8080/approvals/callback}
+              # Where the IdP sends the browser after "Sign out" (OpenID Connect RP-initiated logout).
+              post-logout-redirect-uris:
+                - ${VETOGATE_IDP_UI_POST_LOGOUT:http://localhost:8080/approvals/login}
               scopes:
                 - openid
                 - vetogate:approve

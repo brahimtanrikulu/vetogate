@@ -312,6 +312,12 @@ textarea {
   color: var(--color-green-text);
 }
 
+.alert--info {
+  background: var(--color-blue-tint);
+  border-color: var(--color-blue-border);
+  color: var(--color-blue-text);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

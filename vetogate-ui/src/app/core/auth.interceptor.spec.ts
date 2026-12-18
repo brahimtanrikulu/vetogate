@@ -104,4 +104,18 @@ describe('authInterceptor', () => {
       queryParams: { returnUrl: '/' },
     });
   });
+
+  it('marks an expired single sign-on session for silent renewal on 401', () => {
+    auth.setToken(makeValidJwt());
+    auth.setOidcSession({ clientId: 'vetogate-ui', idToken: 'id', endSessionEndpoint: null });
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    http.get('/api/approvals').subscribe({ error: () => undefined });
+    httpMock
+      .expectOne('/api/approvals')
+      .flush({ status: 401 }, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.token()).toBeNull();
+    expect(auth.consumeOidcResume()).toBe(true);
+  });
 });

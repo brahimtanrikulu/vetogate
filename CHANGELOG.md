@@ -34,6 +34,9 @@
 - OTLP metrics export is off unless the `otel` profile is active.
 - Trace context (`traceparent`, `tracestate`, B3; never baggage) is passed on to HTTP upstreams
   when tracing export is on, so upstream spans join the agent's trace.
+- Approval screen: an expired SSO session is renewed once with `prompt=none`; "Sign out" also ends
+  the IdP session (RP-initiated logout). The demo IdP allows the post-logout redirect and answers
+  `login_required` to silent requests.
 
 ### Fixed
 - Helm chart: Slack approver IDs lost their case (`U024BE7LH` became `u024be7lh`), so every Slack

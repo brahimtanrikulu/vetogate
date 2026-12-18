@@ -16,6 +16,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -71,7 +72,12 @@ public class IdpSecurityConfig {
         return http
                 .securityMatcher(as.getEndpointsMatcher())
                 .with(as, server -> server.oidc(Customizer.withDefaults()))
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .authorizeHttpRequests(requests -> requests
+                        // Silent sign-in (prompt=none) must reach the authorization endpoint even
+                        // without a session, so it can answer login_required instead of showing
+                        // the login page. The endpoint itself checks the user and the client.
+                        .requestMatchers(IdpSecurityConfig::isSilentAuthorizationRequest).permitAll()
+                        .anyRequest().authenticated())
                 .cors(Customizer.withDefaults())
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(
@@ -81,6 +87,12 @@ public class IdpSecurityConfig {
                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                                 AnyRequestMatcher.INSTANCE))
                 .build();
+    }
+
+    private static boolean isSilentAuthorizationRequest(HttpServletRequest request) {
+        return "GET".equals(request.getMethod())
+                && "/oauth2/authorize".equals(request.getRequestURI())
+                && "none".equals(request.getParameter("prompt"));
     }
 
     /** Default filter chain for interactive form login and CORS preflight requests. */

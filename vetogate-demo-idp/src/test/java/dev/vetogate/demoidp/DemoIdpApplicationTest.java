@@ -23,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -44,6 +45,9 @@ class DemoIdpApplicationTest {
     @Autowired
     MockMvc mockMvc;
 
+    @Autowired
+    RegisteredClientRepository clients;
+
     @Test
     void oidcDiscoveryDocumentExposesIssuerEndpointsAndPkceS256() throws Exception {
         MvcResult result = mockMvc.perform(get("/.well-known/openid-configuration"))
@@ -55,6 +59,41 @@ class DemoIdpApplicationTest {
         assertThat(body.get("authorization_endpoint").asString()).isNotBlank();
         assertThat(body.get("token_endpoint").asString()).isNotBlank();
         assertThat(stringList(body.get("code_challenge_methods_supported"))).contains("S256");
+    }
+
+    @Test
+    void discoveryAdvertisesLogoutAndUiClientAllowsPostLogoutRedirect() throws Exception {
+        MvcResult result = mockMvc.perform(get("/.well-known/openid-configuration"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = JSON.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("end_session_endpoint").asString()).isEqualTo("http://localhost:9000/connect/logout");
+
+        assertThat(clients.findByClientId("vetogate-ui").getPostLogoutRedirectUris())
+                .containsExactly("http://localhost:8080/approvals/login");
+    }
+
+    @Test
+    void silentAuthorizationWithoutSessionReturnsLoginRequiredToTheClient() throws Exception {
+        String challenge = s256Challenge(CODE_VERIFIER);
+        MvcResult result = mockMvc.perform(get("/oauth2/authorize")
+                        .queryParam("response_type", "code")
+                        .queryParam("client_id", "vetogate-ui")
+                        .queryParam("redirect_uri", REDIRECT_URI)
+                        .queryParam("scope", "openid vetogate:approve")
+                        .queryParam("state", "silent-state")
+                        .queryParam("code_challenge", challenge)
+                        .queryParam("code_challenge_method", "S256")
+                        .queryParam("prompt", "none")
+                        .accept(MediaType.TEXT_HTML))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        String location = result.getResponse().getRedirectedUrl();
+        assertThat(location).startsWith(REDIRECT_URI);
+        var query = UriComponentsBuilder.fromUriString(location).build().getQueryParams();
+        assertThat(query.getFirst("error")).isEqualTo("login_required");
+        assertThat(query.getFirst("state")).isEqualTo("silent-state");
     }
 
     @Test

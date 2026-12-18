@@ -21,13 +21,21 @@
         </div>
       }
 
+      @if (sessionEnded() && !oidcError()) {
+        <div class="alert alert--info" role="status" aria-live="polite">
+          Your session has ended. Sign in again.
+        </div>
+      }
+
       <button
         type="button"
         class="btn btn--primary login-form__submit"
         [disabled]="oidcStarting()"
         (click)="onSsoSignIn()"
       >
-        @if (oidcStarting()) {
+        @if (oidcRenewing()) {
+          Renewing session…
+        } @else if (oidcStarting()) {
           Redirecting…
         } @else {
           Sign in with SSO
