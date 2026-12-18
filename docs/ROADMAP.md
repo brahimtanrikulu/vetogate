@@ -1,6 +1,6 @@
 # AgentGate4J — phased roadmap
 
-Status: 18 December 2026, Phases 0–6 done; Phase 7: starter, v0.1.0 tag and the whole post-MVP list done, publishing steps open. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
+Status: 19 December 2026, Phases 0–6 done; Phase 7: starter, v0.1.0 tag and the whole post-MVP list done; known gaps closed on 19 December (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`); publishing steps open. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
