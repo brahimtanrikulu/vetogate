@@ -114,6 +114,17 @@ helm upgrade --install vetogate ./deploy/helm/vetogate \
 helm test vetogate --namespace vetogate
 ```
 
+### One release per tenant (physical isolation)
+
+Multi-tenant mode isolates tenants logically inside one gateway (ADR-013). When a tenant needs its
+own process, database and Redis, install one release per tenant instead, each in its own
+namespace with its own Secrets, policy, upstreams, `auth.audiences` and NetworkPolicy:
+
+```bash
+helm upgrade --install vetogate deploy/helm/vetogate -n tenant-acme -f values-acme.yaml
+helm upgrade --install vetogate deploy/helm/vetogate -n tenant-globex -f values-globex.yaml
+```
+
 ### Local test with kind
 
 [`deploy/helm/kind/`](../kind/README.md) installs the chart on a local kind cluster with demo
