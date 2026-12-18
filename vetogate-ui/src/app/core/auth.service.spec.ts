@@ -140,4 +140,33 @@ describe('sanitizeReturnUrl', () => {
     expect(sanitizeReturnUrl('/login?returnUrl=/')).toBe('/');
     expect(sanitizeReturnUrl(null)).toBe('/');
   });
+
+  it('expire() asks the login page to renew only sessions that came from single sign-on', () => {
+    const service = TestBed.inject(AuthService);
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+
+    service.setToken(makeJwt({ sub: 'pasted', exp: futureExp }));
+    service.expire();
+    expect(service.consumeOidcResume()).toBe(false);
+
+    service.setToken(makeJwt({ sub: 'sso-user', exp: futureExp }));
+    service.setOidcSession({ clientId: 'vetogate-ui', idToken: 'id', endSessionEndpoint: null });
+    service.expire();
+
+    expect(service.token()).toBeNull();
+    expect(service.oidcSession()).toBeNull();
+    expect(service.consumeOidcResume()).toBe(true);
+    expect(service.consumeOidcResume()).toBe(false);
+  });
+
+  it('logout() clears the single sign-on record and any pending renewal', () => {
+    const service = TestBed.inject(AuthService);
+    service.setOidcSession({ clientId: 'vetogate-ui', idToken: 'id', endSessionEndpoint: null });
+    sessionStorage.setItem('vetogate.oidc.resume', '1');
+
+    service.logout();
+
+    expect(service.oidcSession()).toBeNull();
+    expect(service.consumeOidcResume()).toBe(false);
+  });
 });

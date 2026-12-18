@@ -79,6 +79,18 @@ B can be added later if a deployment requires that tokens never reach JavaScript
 
 - Production deployments set `spring.security.oauth2.resourceserver.jwt.issuer-uri` or
   `jwk-set-uri`, `audiences`, and `vetogate.ui.oidc.*`. Dev login stays off.
-- Tokens are not refreshed. When the access token expires, the API returns 401, the UI clears the
-  token and asks the approver to sign in again. A silent refresh can come later.
-- Sign-out clears the local token only. IdP logout (RP-initiated logout) is not done yet.
+- **Session renewal (added 19 December 2026).** There are no refresh tokens; many identity
+  providers do not give them to public browser clients. When an SSO token expires or the API
+  answers 401, the login page sends the browser once to the IdP with `prompt=none`. If the IdP
+  session is still open, the approver lands back on the same page with a new token and sees no
+  IdP page. If not, the IdP answers `login_required` and the login page says "Your session has
+  ended". The renewal request is used up on the first try, so a failure cannot loop. Tokens pasted
+  by hand are never renewed.
+- **Sign-out (added 19 December 2026)** also ends the IdP session with OpenID Connect
+  RP-initiated logout: the browser goes to the discovery document's `end_session_endpoint` with
+  `id_token_hint`, `client_id` and `post_logout_redirect_uri` (`/approvals/login`). The IdP must
+  allow that redirect URI. Without an end-session endpoint or an ID token, sign-out stays local.
+  An end-session endpoint on another origin than the issuer is ignored.
+- The demo IdP lets `prompt=none` authorization requests reach the authorization endpoint without a
+  session. Spring Security 7.2 runs the authorization filter before that endpoint, so otherwise the
+  request was sent to the login page instead of returning `login_required`.

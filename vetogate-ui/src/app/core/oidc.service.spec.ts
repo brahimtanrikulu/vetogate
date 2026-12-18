@@ -3,10 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
-import { AuthService } from './auth.service';
+import { AuthService, OIDC_SESSION_STORAGE_KEY } from './auth.service';
 import { BrowserLocation } from './browser-location';
 import { OidcConfig } from './models';
-import { OIDC_PENDING_STORAGE_KEY, OidcService } from './oidc.service';
+import { OIDC_PENDING_STORAGE_KEY, OidcService, SilentLoginRequiredError } from './oidc.service';
 import { createCodeChallenge } from './pkce';
 
 function encodeBase64Url(input: string): string {
@@ -39,6 +39,7 @@ const OIDC_CONFIG: OidcConfig = {
 const DISCOVERY_URL = 'https://idp.example.com/realms/vetogate/.well-known/openid-configuration';
 const AUTH_ENDPOINT = 'https://idp.example.com/realms/vetogate/protocol/openid-connect/auth';
 const TOKEN_ENDPOINT = 'https://idp.example.com/realms/vetogate/protocol/openid-connect/token';
+const END_SESSION_ENDPOINT = 'https://idp.example.com/realms/vetogate/protocol/openid-connect/logout';
 
 class FakeBrowserLocation {
   currentOrigin = 'https://app.example.com';
@@ -311,5 +312,134 @@ describe('OidcService', () => {
 
     await expect(service.completeLogin({ state: 'state-123' })).rejects.toThrow(/code/i);
     expect(sessionStorage.getItem(OIDC_PENDING_STORAGE_KEY)).toBeNull();
+  });
+
+  function seedPending(overrides: Record<string, unknown> = {}): void {
+    sessionStorage.setItem(
+      OIDC_PENDING_STORAGE_KEY,
+      JSON.stringify({
+        state: 'state-123',
+        verifier: 'verifier-456',
+        nonce: 'nonce-789',
+        tokenEndpoint: TOKEN_ENDPOINT,
+        clientId: 'vetogate-ui',
+        redirectUri: 'https://app.example.com/approvals/callback',
+        returnUrl: '/audit',
+        createdAt: Date.now(),
+        ...overrides,
+      }),
+    );
+  }
+
+  async function beginWithDiscovery(
+    options: { silent?: boolean },
+    discoveryExtra: Record<string, unknown> = {},
+  ): Promise<URL> {
+    const promise = service.beginLogin(OIDC_CONFIG, '/audit', options);
+    httpMock.expectOne(DISCOVERY_URL).flush({
+      issuer: 'https://idp.example.com/realms/vetogate',
+      authorization_endpoint: AUTH_ENDPOINT,
+      token_endpoint: TOKEN_ENDPOINT,
+      ...discoveryExtra,
+    });
+    await promise;
+    return new URL(fakeLocation.assignedUrls[fakeLocation.assignedUrls.length - 1]);
+  }
+
+  it('silent beginLogin asks for prompt=none and remembers the end-session endpoint', async () => {
+    const assigned = await beginWithDiscovery(
+      { silent: true },
+      { end_session_endpoint: END_SESSION_ENDPOINT },
+    );
+
+    expect(assigned.searchParams.get('prompt')).toBe('none');
+    const pending = JSON.parse(sessionStorage.getItem(OIDC_PENDING_STORAGE_KEY)!) as Record<
+      string,
+      unknown
+    >;
+    expect(pending['silent']).toBe(true);
+    expect(pending['endSessionEndpoint']).toBe(END_SESSION_ENDPOINT);
+  });
+
+  it('interactive beginLogin does not send prompt', async () => {
+    const assigned = await beginWithDiscovery({});
+    expect(assigned.searchParams.has('prompt')).toBe(false);
+  });
+
+  it('ignores an end-session endpoint on another origin', async () => {
+    await beginWithDiscovery({}, { end_session_endpoint: 'https://evil.example/logout' });
+    const pending = JSON.parse(sessionStorage.getItem(OIDC_PENDING_STORAGE_KEY)!) as Record<
+      string,
+      unknown
+    >;
+    expect(pending['endSessionEndpoint']).toBeNull();
+  });
+
+  it('maps login_required after a silent attempt to SilentLoginRequiredError with the returnUrl', async () => {
+    seedPending({ silent: true });
+
+    const error = await service
+      .completeLogin({ state: 'state-123', error: 'login_required' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SilentLoginRequiredError);
+    expect((error as SilentLoginRequiredError).returnUrl).toBe('/audit');
+    expect(sessionStorage.getItem(OIDC_PENDING_STORAGE_KEY)).toBeNull();
+  });
+
+  it('keeps login_required as a normal error after an interactive attempt', async () => {
+    seedPending({ silent: false });
+
+    const error = await service
+      .completeLogin({ state: 'state-123', error: 'login_required' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(SilentLoginRequiredError);
+  });
+
+  it('stores the id_token and end-session endpoint after sign-in', async () => {
+    seedPending({ endSessionEndpoint: END_SESSION_ENDPOINT });
+    const promise = service.completeLogin({ code: 'auth-code-xyz', state: 'state-123' });
+    httpMock
+      .expectOne(TOKEN_ENDPOINT)
+      .flush({ access_token: makeValidJwt('alice'), token_type: 'Bearer', id_token: 'id.token.value' });
+    await promise;
+
+    expect(auth.oidcSession()).toEqual({
+      clientId: 'vetogate-ui',
+      idToken: 'id.token.value',
+      endSessionEndpoint: END_SESSION_ENDPOINT,
+    });
+  });
+
+  it('beginLogout signs out at the identity provider with id_token_hint', () => {
+    auth.setToken(makeValidJwt('alice'));
+    auth.setOidcSession({
+      clientId: 'vetogate-ui',
+      idToken: 'id.token.value',
+      endSessionEndpoint: END_SESSION_ENDPOINT,
+    });
+
+    expect(service.beginLogout()).toBe(true);
+
+    const assigned = new URL(fakeLocation.assignedUrls[0]);
+    expect(`${assigned.origin}${assigned.pathname}`).toBe(END_SESSION_ENDPOINT);
+    expect(assigned.searchParams.get('id_token_hint')).toBe('id.token.value');
+    expect(assigned.searchParams.get('client_id')).toBe('vetogate-ui');
+    expect(assigned.searchParams.get('post_logout_redirect_uri')).toBe(
+      'https://app.example.com/approvals/login',
+    );
+    expect(auth.token()).toBeNull();
+    expect(sessionStorage.getItem(OIDC_SESSION_STORAGE_KEY)).toBeNull();
+  });
+
+  it('beginLogout only signs out locally without an end-session endpoint or id_token', () => {
+    auth.setToken(makeValidJwt('alice'));
+    auth.setOidcSession({ clientId: 'vetogate-ui', idToken: null, endSessionEndpoint: END_SESSION_ENDPOINT });
+
+    expect(service.beginLogout()).toBe(false);
+    expect(fakeLocation.assignedUrls).toHaveLength(0);
+    expect(auth.token()).toBeNull();
   });
 });

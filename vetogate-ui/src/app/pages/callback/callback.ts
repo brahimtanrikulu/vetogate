@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { OidcService } from '../../core/oidc.service';
+import { OidcService, SilentLoginRequiredError } from '../../core/oidc.service';
 
 @Component({
   selector: 'app-callback-page',
@@ -32,6 +32,13 @@ export class CallbackPage implements OnInit {
       });
       await this.router.navigateByUrl(returnUrl, { replaceUrl: true });
     } catch (err: unknown) {
+      if (err instanceof SilentLoginRequiredError) {
+        await this.router.navigate(['/login'], {
+          queryParams: { returnUrl: err.returnUrl, sessionEnded: '1' },
+          replaceUrl: true,
+        });
+        return;
+      }
       const message =
         err instanceof Error && err.message.trim().length > 0
           ? err.message

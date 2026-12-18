@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { OidcCallbackParams, OidcService } from '../../core/oidc.service';
+import {
+  OidcCallbackParams,
+  OidcService,
+  SilentLoginRequiredError,
+} from '../../core/oidc.service';
 import { CallbackPage } from './callback';
 
 async function flushMicrotasks(): Promise<void> {
@@ -35,11 +39,12 @@ describe('CallbackPage', () => {
 
     const router = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const routeNavigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     const fixture = TestBed.createComponent(CallbackPage);
     fixture.detectChanges();
 
-    return { fixture, navigateSpy };
+    return { fixture, navigateSpy, routeNavigateSpy };
   }
 
   it('completes sign-in and navigates to the stored returnUrl', async () => {
@@ -86,5 +91,22 @@ describe('CallbackPage', () => {
     const backLink = host.querySelector('a[href="/login"]') as HTMLAnchorElement;
     expect(backLink).toBeTruthy();
     expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('sends the user to /login with sessionEnded=1 when silent renewal needs a sign-in', async () => {
+    const completeLogin = vi.fn().mockRejectedValue(new SilentLoginRequiredError('/audit'));
+    const { fixture, routeNavigateSpy: navigateSpy } = await setup(
+      { error: 'login_required', state: 's' },
+      completeLogin,
+    );
+
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/login'], {
+      queryParams: { returnUrl: '/audit', sessionEnded: '1' },
+      replaceUrl: true,
+    });
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')).toBeNull();
   });
 });

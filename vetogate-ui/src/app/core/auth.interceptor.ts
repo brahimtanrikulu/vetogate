@@ -51,7 +51,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         apiPath !== null &&
         !PUBLIC_API_PATHS.has(apiPath)
       ) {
-        auth.logout();
+        auth.expire();
         if (!router.url.startsWith('/login')) {
           const returnUrl = sanitizeReturnUrl(router.url);
           void router.navigate(['/login'], {

@@ -31,7 +31,7 @@ describe('LoginPage', () => {
     sessionStorage.clear();
   });
 
-  async function setup(returnUrl: string | null) {
+  async function setup(returnUrl: string | null, extraParams: Record<string, string> = {}) {
     await TestBed.configureTestingModule({
       imports: [LoginPage],
       providers: [
@@ -42,7 +42,10 @@ describe('LoginPage', () => {
           provide: ActivatedRoute,
           useValue: {
             snapshot: {
-              queryParamMap: convertToParamMap(returnUrl !== null ? { returnUrl } : {}),
+              queryParamMap: convertToParamMap({
+                ...(returnUrl !== null ? { returnUrl } : {}),
+                ...extraParams,
+              }),
             },
           },
         },
@@ -245,6 +248,52 @@ describe('LoginPage', () => {
     expect(ssoBtn.disabled).toBe(false);
     expect(host.querySelector('.alert.alert--error')?.textContent).toContain(
       'OIDC discovery failed.',
+    );
+    httpMock.verify();
+  });
+
+  const SSO_CONFIG = {
+    issuer: 'https://idp.example.com/realms/vetogate',
+    clientId: 'vetogate-ui',
+    scope: 'openid vetogate:approve',
+  };
+
+  it('renews an expired single sign-on session silently, once', async () => {
+    sessionStorage.setItem('vetogate.oidc.resume', '1');
+    const { fixture, httpMock } = await setup('/audit');
+    const oidc = TestBed.inject(OidcService);
+    const beginLoginSpy = vi
+      .spyOn(oidc, 'beginLogin')
+      .mockReturnValue(new Promise<void>(() => undefined));
+
+    httpMock.expectOne('/api/ui/config').flush({ devLogin: false, oidc: SSO_CONFIG });
+    fixture.detectChanges();
+
+    expect(beginLoginSpy).toHaveBeenCalledWith(SSO_CONFIG, '/audit', { silent: true });
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Renewing session…');
+    expect(sessionStorage.getItem('vetogate.oidc.resume')).toBeNull();
+    httpMock.verify();
+  });
+
+  it('does not start a silent renewal without a pending request', async () => {
+    const { fixture, httpMock } = await setup('/');
+    const beginLoginSpy = vi.spyOn(TestBed.inject(OidcService), 'beginLogin');
+
+    httpMock.expectOne('/api/ui/config').flush({ devLogin: false, oidc: SSO_CONFIG });
+    fixture.detectChanges();
+
+    expect(beginLoginSpy).not.toHaveBeenCalled();
+    httpMock.verify();
+  });
+
+  it('tells the user the session has ended when sessionEnded=1', async () => {
+    const { fixture, httpMock } = await setup('/', { sessionEnded: '1' });
+
+    httpMock.expectOne('/api/ui/config').flush({ devLogin: false, oidc: SSO_CONFIG });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Your session has ended. Sign in again.',
     );
     httpMock.verify();
   });

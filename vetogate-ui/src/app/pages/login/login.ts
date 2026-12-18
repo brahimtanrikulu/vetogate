@@ -26,7 +26,9 @@ export class LoginPage implements OnInit {
   protected readonly configLoaded = signal(false);
 
   protected readonly oidcStarting = signal(false);
+  protected readonly oidcRenewing = signal(false);
   protected readonly oidcError = signal<string | null>(null);
+  protected readonly sessionEnded = signal(false);
 
   protected readonly devSubject = signal('');
   protected readonly devAdmin = signal(false);
@@ -37,6 +39,7 @@ export class LoginPage implements OnInit {
   protected readonly tokenError = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.sessionEnded.set(this.route.snapshot.queryParamMap.get('sessionEnded') === '1');
     this.api
       .getUiConfig()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -45,6 +48,7 @@ export class LoginPage implements OnInit {
           this.devLogin.set(config.devLogin === true);
           this.oidcConfig.set(config.oidc ?? null);
           this.configLoaded.set(true);
+          this.resumeExpiredSession();
         },
         error: () => {
           this.devLogin.set(false);
@@ -52,6 +56,23 @@ export class LoginPage implements OnInit {
           this.configLoaded.set(true);
         },
       });
+  }
+
+  // After a single sign-on session expires, try once to renew it without showing the
+  // identity provider's page. If the user must sign in again, the callback comes back here
+  // with sessionEnded=1 and the resume request is already gone, so there is no loop.
+  private resumeExpiredSession(): void {
+    const config = this.oidcConfig();
+    if (!this.auth.consumeOidcResume() || config === null) {
+      return;
+    }
+    this.oidcStarting.set(true);
+    this.oidcRenewing.set(true);
+    const rawReturnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? '/';
+    void this.oidc.beginLogin(config, rawReturnUrl, { silent: true }).catch(() => {
+      this.oidcStarting.set(false);
+      this.oidcRenewing.set(false);
+    });
   }
 
   protected onSsoSignIn(): void {
