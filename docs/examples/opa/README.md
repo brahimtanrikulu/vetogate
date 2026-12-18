@@ -6,6 +6,14 @@ keeping budgets, human approvals, schema pinning, PII masking, and hash-chained 
 
 The sample Rego v1 policy in [vetogate.rego](vetogate.rego) is equivalent to Vetogate's local
 development YAML policy (`vetogate-gateway/src/main/resources/policy-dev.yml`).
+[vetogate_test.rego](vetogate_test.rego) checks that with the same cases; CI runs it:
+
+```bash
+opa test -v docs/examples/opa
+```
+
+The unattended Docker demo gives the same result with `VETOGATE_POLICY_ENGINE=opa` against this
+policy as with the YAML engine (checked on 18 December 2026 with OPA 1.23.3).
 
 ## 1. Run OPA locally
 
