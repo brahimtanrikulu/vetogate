@@ -347,12 +347,16 @@ class ApprovalFlowTest {
 
             // Approve via REST as soon as the PENDING record appears in the database.
             String[] foundId = new String[1];
+            String[] lastList = new String[1];
+            try {
             Awaitility.await()
                     .atMost(Duration.ofSeconds(20))
                     .pollInterval(Duration.ofMillis(100))
                     .until(() -> {
                         HttpResponse<String> list = get(syncPort, "/api/approvals?status=PENDING",
                                 TestTokens.approver("mehmet"));
+                        String body = list.body() == null ? "" : list.body();
+                        lastList[0] = "HTTP " + list.statusCode() + " " + body.substring(0, Math.min(body.length(), 1500));
                         if (list.statusCode() != 200) {
                             return false;
                         }
@@ -365,6 +369,10 @@ class ApprovalFlowTest {
                         }
                         return false;
                     });
+            }
+            catch (org.awaitility.core.ConditionTimeoutException e) {
+                throw new AssertionError("Pending approval for ACC-SYNC not listed; last list response: " + lastList[0], e);
+            }
 
             HttpResponse<String> approveResponse = post(syncPort, "/api/approvals/" + foundId[0] + "/approve",
                     TestTokens.approver("mehmet"), "{\"reason\":\"Fast approval\"}");
