@@ -105,6 +105,42 @@ class UpstreamTracePropagationTest {
     }
 
     @Test
+    void traceContextSentOnlyInMetaIsContinued() {
+        String metaTraceId = "0af7651916cd43dd8448eb211c80319c";
+        String metaSpanId = "b7ad6b7169203331";
+        TestUpstreams.SeenTraceParents seen = payments.getBean(TestUpstreams.SeenTraceParents.class);
+        int before = seen.values().size();
+
+        McpSchema.CallToolResult result = agent(false).tool("payments.get_balance")
+                .arguments(Map.of("accountId", "ACC-1"))
+                .meta(Map.of("traceparent", "00-" + metaTraceId + "-" + metaSpanId + "-01",
+                        "baggage", "user-id=secret-value"))
+                .call();
+        assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
+
+        List<String> received = seen.values().subList(before, seen.values().size());
+        assertThat(received).isNotEmpty();
+        String[] parts = received.getLast().split("-");
+        assertThat(parts[1]).isEqualTo(metaTraceId);
+        assertThat(parts[2]).isNotEqualTo(metaSpanId);
+    }
+
+    @Test
+    void malformedMetaTraceContextIsIgnored() {
+        TestUpstreams.SeenTraceParents seen = payments.getBean(TestUpstreams.SeenTraceParents.class);
+        int before = seen.values().size();
+
+        McpSchema.CallToolResult result = agent().tool("payments.get_balance")
+                .arguments(Map.of("accountId", "ACC-1"))
+                .meta(Map.of("traceparent", "00-" + "0".repeat(32) + "-b7ad6b7169203331-01"))
+                .call();
+        assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
+
+        List<String> received = seen.values().subList(before, seen.values().size());
+        assertThat(received.getLast().split("-")[1]).isEqualTo(AGENT_TRACE_ID);
+    }
+
+    @Test
     void baggageFromTheAgentIsNotPassedOn() {
         assertThat(MicrometerTraceHeaders.isTraceContextHeader("traceparent")).isTrue();
         assertThat(MicrometerTraceHeaders.isTraceContextHeader("tracestate")).isTrue();
@@ -114,13 +150,19 @@ class UpstreamTracePropagationTest {
     }
 
     private McpSyncClient agent() {
+        return agent(true);
+    }
+
+    private McpSyncClient agent(boolean traceHeader) {
         String token = TestTokens.agent("trace-agent");
         String traceParent = "00-" + AGENT_TRACE_ID + "-" + AGENT_SPAN_ID + "-01";
         return McpClient
                 .sync(HttpClientMcpTransport.builder("http://localhost:" + gatewayPort + "/mcp")
                         .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) -> {
                             headers.set("Authorization", "Bearer " + token);
-                            headers.set("traceparent", traceParent);
+                            if (traceHeader) {
+                                headers.set("traceparent", traceParent);
+                            }
                             headers.set("baggage", "user-id=secret-value");
                         }))
                         .build())
