@@ -1,0 +1,92 @@
+# Demo infrastructure for a local kind test of the Vetogate Helm chart. Public demo values only.
+apiVersion: v1
+kind: Secret
+metadata: {name: vetogate-db}
+stringData: {password: vetogate}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: vetogate-request-state}
+stringData: {request-state-secret: kind-demo-request-state-secret-0123456789}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres}
+spec:
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - {name: POSTGRES_DB, value: vetogate}
+            - {name: POSTGRES_USER, value: vetogate}
+            - {name: POSTGRES_PASSWORD, value: vetogate}
+          ports: [{containerPort: 5432}]
+          readinessProbe: {exec: {command: [pg_isready, -U, vetogate]}, periodSeconds: 3}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres}
+spec: {selector: {app: postgres}, ports: [{port: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis}
+spec:
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:8-alpine
+          ports: [{containerPort: 6379}]
+          readinessProbe: {exec: {command: [redis-cli, ping]}, periodSeconds: 3}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis}
+spec: {selector: {app: redis}, ports: [{port: 6379}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fake-payments}
+spec:
+  selector: {matchLabels: {app: fake-payments}}
+  template:
+    metadata: {labels: {app: fake-payments}}
+    spec:
+      containers:
+        - name: fake-payments
+          image: vetogate/fake-payments:dev
+          imagePullPolicy: Never
+          ports: [{containerPort: 8081}]
+          readinessProbe: {tcpSocket: {port: 8081}, periodSeconds: 3}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: fake-payments}
+spec: {selector: {app: fake-payments}, ports: [{port: 8081}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: idp}
+spec:
+  selector: {matchLabels: {app: idp}}
+  template:
+    metadata: {labels: {app: idp}}
+    spec:
+      containers:
+        - name: idp
+          image: vetogate/demo-idp:dev
+          imagePullPolicy: Never
+          ports: [{containerPort: 9000}]
+          readinessProbe: {httpGet: {path: /.well-known/openid-configuration, port: 9000}, periodSeconds: 3}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: idp}
+spec: {selector: {app: idp}, ports: [{port: 9000}]}

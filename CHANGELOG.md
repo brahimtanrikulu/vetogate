@@ -46,6 +46,9 @@
   once after the upgrade.
 
 ### Fixed
+- Container images: `USER` is now numeric (`10001:10001`) and the Helm chart sets `runAsUser` and
+  `runAsGroup`. Before, Kubernetes refused to start the pods (`runAsNonRoot` cannot be verified
+  for a named user). Found by installing the chart on a local kind cluster (`deploy/helm/kind/`).
 - Helm chart: Slack approver IDs lost their case (`U024BE7LH` became `u024be7lh`), so every Slack
   click was refused. The mapping is now passed as `SPRING_APPLICATION_JSON`.
 - Example Rego policy: a refund without a numeric `amount` now reports rule `high-value-refund`,

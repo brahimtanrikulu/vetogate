@@ -10,12 +10,13 @@ COPY . .
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -DskipTests package
 
 FROM eclipse-temurin:25-jre-alpine AS runtime-base
-RUN addgroup -S vetogate \
-    && adduser -S -G vetogate vetogate \
+# Fixed numeric IDs: Kubernetes can only verify runAsNonRoot when USER is numeric.
+RUN addgroup -S -g 10001 vetogate \
+    && adduser -S -u 10001 -G vetogate vetogate \
     && mkdir -p /app \
     && chown vetogate:vetogate /app
 WORKDIR /app
-USER vetogate
+USER 10001:10001
 
 FROM runtime-base AS gateway
 COPY --from=build --chown=vetogate:vetogate /src/vetogate-gateway/target/vetogate-gateway-0.1.0.jar /app/gateway.jar

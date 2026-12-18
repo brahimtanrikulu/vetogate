@@ -114,6 +114,11 @@ helm upgrade --install vetogate ./deploy/helm/vetogate \
 helm test vetogate --namespace vetogate
 ```
 
+### Local test with kind
+
+[`deploy/helm/kind/`](../kind/README.md) installs the chart on a local kind cluster with demo
+PostgreSQL, Redis, upstreams and identity provider, and runs the demo agent end to end.
+
 ### Linting and template rendering
 
 ```bash
@@ -183,6 +188,6 @@ helm template vetogate deploy/helm/vetogate -f deploy/helm/vetogate/ci/test-valu
 - **No demo profile or dev login:** The chart overrides the image's default `ENTRYPOINT` to `["java", "-jar", "/app/gateway.jar"]`, ensuring `--spring.profiles.active=demo` and `vetogate.security.dev-login` are never enabled.
 - **Secrets management:** Database passwords, the MCP request-state signing secret, and Slack credentials must be referenced from existing Kubernetes Secrets; `values.schema.json` explicitly rejects a plaintext `database.password` field.
 - **Fail-closed default policy:** The default `policy.inline` denies all tools until you define explicit allow rules.
-- **Hardened container runtime:** Pods run as the non-root `vetogate` user with `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` (with an `emptyDir` mounted at `/tmp`), `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`, and `automountServiceAccountToken: false`.
+- **Hardened container runtime:** Pods run as the non-root `vetogate` user (UID/GID 10001, set as `runAsUser`/`runAsGroup`) with `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` (with an `emptyDir` mounted at `/tmp`), `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`, and `automountServiceAccountToken: false`.
 - **Network & TLS isolation:** Terminate TLS at your Ingress controller (or service mesh) so bearer tokens are never sent in plaintext, and enable `networkPolicy.enabled: true` with explicit `ingress.from` and `egress.*.to` peer selectors. Remember to allow HTTPS egress (via `networkPolicy.egress.extraEgress`) to your OIDC IdP / JWKS endpoint and Slack API when enabled.
 - **Audit checkpoints:** For production tamper detection of the audit chain, configure `vetogate.audit.checkpoint.*` (e.g. `VETOGATE_AUDIT_CHECKPOINT_FILE` and `VETOGATE_AUDIT_CHECKPOINT_SECRET` via `extraEnv`) or export checkpoints externally.

@@ -1,0 +1,82 @@
+# Values for a local kind test of the chart. Public demo values only.
+replicaCount: 2
+image:
+  repository: "vetogate/gateway"
+  tag: "dev"
+  pullPolicy: "Never"
+database:
+  url: "jdbc:postgresql://postgres:5432/vetogate"
+  username: "vetogate"
+  existingSecret: "vetogate-db"
+redis:
+  host: "redis"
+requestStateSecret:
+  existingSecret: "vetogate-request-state"
+auth:
+  # The demo IdP always issues tokens with this issuer.
+  issuerUri: "http://localhost:9000"
+  jwkSetUri: "http://idp:9000/oauth2/jwks"
+  audiences: ["vetogate"]
+  ui:
+    oidc:
+      issuer: "http://localhost:9000"
+      clientId: "vetogate-ui"
+policy:
+  inline: |
+    version: "2026-12-19.kind"
+    rules:
+      - id: read-only
+        description: "Read-only tools"
+        tools: ["payments.get_balance", "db.read_*"]
+        effect: allow
+        risk: LOW
+      - id: high-value-refund
+        description: "Refunds over 1000 require human approval"
+        tools: ["payments.refund_payment"]
+        when:
+          - arg: amount
+            op: gt
+            value: 1000
+        effect: allow
+        risk: HIGH
+      - id: standard-refund
+        description: "Low-value refund"
+        tools: ["payments.refund_payment"]
+        effect: allow
+        risk: MEDIUM
+      - id: deny-default
+        description: "Deny everything else"
+        tools: ["*"]
+        effect: deny
+upstreams:
+  payments:
+    url: "http://fake-payments:8081/mcp"
+extraEnv:
+  # stdio upstream: the gateway starts the fake database bundled in the image as a child process.
+  - name: VETOGATE_UPSTREAMS_DB_COMMAND
+    value: /opt/java/openjdk/bin/java
+  - name: VETOGATE_UPSTREAMS_DB_ARGS_0
+    value: -jar
+  - name: VETOGATE_UPSTREAMS_DB_ARGS_1
+    value: /app/fake-db.jar
+  - name: VETOGATE_UPSTREAMS_DB_ARGS_2
+    value: --spring.profiles.active=stdio
+approval:
+  uiBaseUrl: "http://localhost:8080/approvals"
+pii:
+  enabled: true
+podDisruptionBudget:
+  enabled: true
+networkPolicy:
+  enabled: true
+  egress:
+    postgres:
+      to: [{podSelector: {matchLabels: {app: postgres}}}]
+    redis:
+      to: [{podSelector: {matchLabels: {app: redis}}}]
+    upstreams:
+      - port: 8081
+        to: [{podSelector: {matchLabels: {app: fake-payments}}}]
+    extraEgress:
+      - ports: [{protocol: TCP, port: 9000}]
+        to: [{podSelector: {matchLabels: {app: idp}}}]

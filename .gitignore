@@ -4,3 +4,4 @@ target/
 .vscode/
 .env
 .env.*
+.playwright-cli/
