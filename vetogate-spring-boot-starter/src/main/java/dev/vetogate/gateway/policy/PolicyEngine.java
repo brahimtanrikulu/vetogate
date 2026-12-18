@@ -13,7 +13,7 @@ import io.modelcontextprotocol.modern.McpSchema;
  * If no rule matches, deny-by-default applies. An unevaluable condition immediately
  * produces a fail-closed deny.
  */
-public class PolicyEngine {
+public class PolicyEngine implements PolicyDecider {
 
     private final Policy policy;
 
@@ -21,11 +21,13 @@ public class PolicyEngine {
         this.policy = Objects.requireNonNull(policy, "policy");
     }
 
+    @Override
     public String policyVersion() {
         return policy.policyVersion();
     }
 
     /** Static schema pins from the policy file ({@code catalogName -> sha256}). */
+    @Override
     public Map<String, String> pins() {
         return policy.pins();
     }
@@ -39,6 +41,7 @@ public class PolicyEngine {
      * @param annotations upstream tool annotations (may be {@code null})
      * @param pinFloor    schema pin risk floor ({@link Risk#LOW} if {@code null})
      */
+    @Override
     public Decision evaluate(
             CallerContext caller,
             String toolName,
@@ -88,6 +91,7 @@ public class PolicyEngine {
      * {@code allow} makes the tool visible; a conditional {@code deny} is skipped. If nothing
      * matches, the tool is hidden.
      */
+    @Override
     public boolean isVisible(CallerContext caller, String toolName) {
         Objects.requireNonNull(caller, "caller");
         Objects.requireNonNull(toolName, "toolName");

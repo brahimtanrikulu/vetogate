@@ -1,0 +1,43 @@
+# Local OIDC demo profile. All secrets and credentials are public demo values; NEVER use in production.
+# Intended for the root compose.oidc.yaml overlay (--spring.profiles.active=oidc).
+
+spring:
+  docker:
+    compose:
+      enabled: false
+  ai:
+    mcp:
+      server:
+        modern:
+          request-state-secret: dev-only-request-state-secret-0123456789
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${VETOGATE_IDP_ISSUER:http://localhost:9000}
+          jwk-set-uri: ${VETOGATE_IDP_JWKS:http://localhost:9000/oauth2/jwks}
+          audiences: vetogate
+
+vetogate:
+  pii:
+    enabled: true
+  policy:
+    location: classpath:policy-dev.yml
+  budget:
+    loop:
+      cooldown: 60s
+  ui:
+    oidc:
+      issuer: ${VETOGATE_IDP_ISSUER:http://localhost:9000}
+      client-id: vetogate-ui
+  upstreams:
+    payments:
+      url: ${VETOGATE_PAYMENTS_URL:http://fake-payments:8081/mcp}
+    db:
+      # The gateway starts the fake database as a child process and communicates over stdio.
+      # Uses the JVM running the gateway.
+      command: ${java.home}/bin/java
+      args:
+        - -jar
+        - /app/fake-db.jar
+        - --spring.profiles.active=stdio

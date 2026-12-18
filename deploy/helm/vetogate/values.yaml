@@ -1,0 +1,305 @@
+# Default values for vetogate.
+# This chart deploys the standalone Vetogate gateway against an EXISTING PostgreSQL
+# and Redis installation. It does not install databases.
+#
+# The container image's default entrypoint activates the `demo` profile. This chart
+# overrides the container command to `["java", "-jar", "/app/gateway.jar"]` so that
+# neither the demo profile nor developer login runs in Kubernetes.
+
+# Number of gateway pod replicas. Ignored when autoscaling.enabled is true.
+replicaCount: 2
+
+image:
+  # Container image repository built from the root Dockerfile target `gateway`.
+  repository: "vetogate/gateway"
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+  # Kubernetes image pull policy.
+  pullPolicy: "IfNotPresent"
+
+# Optional list of Secret names for pulling images from private registries.
+imagePullSecrets: []
+
+# Optional overrides for resource naming.
+nameOverride: ""
+fullnameOverride: ""
+
+# Additional CLI arguments appended to `java -jar /app/gateway.jar`.
+args: []
+
+# Existing PostgreSQL connection settings (required).
+# The database password MUST come from an existing Kubernetes Secret; plaintext
+# passwords in Helm values are intentionally not supported.
+database:
+  # JDBC URL of the existing PostgreSQL database, e.g.:
+  # jdbc:postgresql://postgres.database.svc.cluster.local:5432/vetogate
+  url: ""
+  # PostgreSQL username.
+  username: ""
+  # Name of an existing Secret containing the PostgreSQL password.
+  existingSecret: ""
+  # Key inside database.existingSecret holding the password.
+  passwordKey: "password"
+
+# Existing Redis connection settings used for budget counters and the loop breaker.
+redis:
+  # Hostname of the existing Redis instance.
+  host: ""
+  # TCP port of the existing Redis instance.
+  port: 6379
+
+# Signing secret for multi-round MCP request state (required, at least 32 bytes).
+# Must come from an existing Kubernetes Secret. Template rendering fails if empty.
+requestStateSecret:
+  # Name of an existing Secret containing the request-state signing secret.
+  existingSecret: ""
+  # Key inside requestStateSecret.existingSecret holding the secret value.
+  key: "request-state-secret"
+
+# Authentication settings for agent and approver JWT validation (required).
+# At least one of issuerUri or jwkSetUri must be set; template rendering fails when both are empty.
+auth:
+  # OIDC / OAuth 2.0 issuer URI (maps to spring.security.oauth2.resourceserver.jwt.issuer-uri).
+  issuerUri: ""
+  # JWK Set URI (maps to spring.security.oauth2.resourceserver.jwt.jwk-set-uri).
+  jwkSetUri: ""
+  # Expected JWT `aud` claim values (maps to spring.security.oauth2.resourceserver.jwt.audiences).
+  audiences: []
+  # Optional browser OIDC sign-in (Authorization Code + PKCE) for the approval UI.
+  # Leave both issuer and clientId empty to disable browser OIDC login, or set both together.
+  ui:
+    oidc:
+      # OIDC issuer URL reachable by approvers' browsers (maps to vetogate.ui.oidc.issuer).
+      issuer: ""
+      # Public OAuth 2.0 client ID for the approval UI (maps to vetogate.ui.oidc.client-id).
+      clientId: ""
+      # Optional OAuth 2.0 scopes (defaults in gateway to "openid vetogate:approve vetogate:audit").
+      scope: ""
+
+# YAML policy configuration mounted read-only at /config/policy.yml
+# (VETOGATE_POLICY_LOCATION=file:/config/policy.yml).
+# If existingConfigMap is set, it takes precedence over inline and no policy ConfigMap is created.
+policy:
+  # Inline YAML policy content. Changing this updates a pod checksum annotation and rolls pods.
+  inline: |
+    # Default deny-all policy. Replace with explicit allow rules for your MCP tools.
+    # The first matching rule decides; unmatched tools are denied by default.
+    version: "1"
+    rules:
+      - id: deny-all
+        description: "Deny all tools until explicit allow rules are configured"
+        tools:
+          - "*"
+        effect: deny
+  # Name of an existing ConfigMap containing the policy file. When set, inline is ignored.
+  existingConfigMap: ""
+  # Key inside policy.existingConfigMap that contains the policy YAML.
+  key: "policy.yml"
+
+# Backing MCP upstream servers (HTTP).
+# Map of upstream name -> { url: "https://..." }.
+# Rendered as environment variables VETOGATE_UPSTREAMS_<NAME>_URL (name upper-cased).
+# IMPORTANT: upstream names MUST match ^[a-z0-9]+$ (lowercase letters and digits only,
+# no hyphens or underscores) so Spring Boot relaxed binding maps them unambiguously.
+# Example:
+#   upstreams:
+#     payments:
+#       url: "https://payments.internal.svc.cluster.local/mcp"
+upstreams: {}
+
+# Human approval settings.
+approval:
+  # External base URL of the approval screen included in approval links
+  # (maps to vetogate.approval.ui-base-url), e.g. "https://vetogate.example.com/approvals".
+  uiBaseUrl: ""
+
+# Optional Slack approval integration (disabled by default).
+slack:
+  # Set to true to enable Slack approval notifications and actions.
+  enabled: false
+  # Slack channel ID where approval requests are posted (maps to vetogate.slack.channel).
+  channel: ""
+  # Existing Kubernetes Secret containing the Slack bot token and signing secret.
+  existingSecret: ""
+  # Key in slack.existingSecret containing the bot token (maps to vetogate.slack.bot-token).
+  botTokenKey: "bot-token"
+  # Key in slack.existingSecret containing the signing secret (maps to vetogate.slack.signing-secret).
+  signingSecretKey: "signing-secret"
+  # Map of Slack user ID -> Vetogate approver username.
+  # Rendered as VETOGATE_SLACK_APPROVERS_<SLACKID>.
+  # Example:
+  #   approvers:
+  #     U024BE7LH: "mehmet"
+  approvers: {}
+
+# Optional PII masking in tool results and approval views (disabled by default).
+pii:
+  enabled: false
+
+# JVM options passed via JAVA_TOOL_OPTIONS.
+javaOpts: "-XX:MaxRAMPercentage=75"
+
+# Additional environment variables appended to the gateway container's env list.
+# Use Spring Boot relaxed binding for any other gateway setting (e.g. audit checkpoints,
+# budget limits, OPA policy engine).
+extraEnv: []
+
+# Additional envFrom sources (ConfigMaps or Secrets) attached to the gateway container.
+extraEnvFrom: []
+
+# Container resource requests and limits.
+# No CPU limit is set by default to avoid unnecessary JVM throttling.
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    memory: "1Gi"
+
+# ServiceAccount configuration.
+serviceAccount:
+  # Specifies whether a ServiceAccount should be created.
+  create: true
+  # The name of the ServiceAccount to use. If empty and create is true, a name is generated.
+  name: ""
+  # Annotations to add to the ServiceAccount.
+  annotations: {}
+  # Disable automatic mounting of the Kubernetes API token (not needed by Vetogate).
+  automountServiceAccountToken: false
+
+# Additional annotations and labels applied to gateway Pods.
+podAnnotations: {}
+podLabels: {}
+
+# Pod-level security context. The container image runs as non-root user `vetogate`.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: "RuntimeDefault"
+
+# Container-level security context. An emptyDir volume is mounted at /tmp so the JVM
+# works cleanly with readOnlyRootFilesystem enabled.
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - "ALL"
+  seccompProfile:
+    type: "RuntimeDefault"
+
+# Kubernetes Service exposing the gateway on port 80 -> container port 8080.
+service:
+  type: "ClusterIP"
+  port: 80
+  annotations: {}
+
+# Ingress resource (disabled by default).
+ingress:
+  enabled: false
+  # IngressClass name (e.g. "nginx", "traefik", "alb").
+  className: ""
+  # Annotations applied to the Ingress resource.
+  annotations: {}
+  hosts:
+    - host: "vetogate.local"
+      paths:
+        - path: "/"
+          pathType: "Prefix"
+  tls: []
+  #  - secretName: "vetogate-tls"
+  #    hosts:
+  #      - "vetogate.example.com"
+
+# PodDisruptionBudget keeping at least one replica available during voluntary disruptions.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+  # Set maxUnavailable instead of minAvailable (set minAvailable to null if using maxUnavailable).
+  maxUnavailable: null
+
+# HorizontalPodAutoscaler (autoscaling/v2, disabled by default).
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+
+# NetworkPolicy (disabled by default).
+# When enabled, restricts ingress to TCP 8080 and restricts egress to DNS, PostgreSQL,
+# Redis, configured MCP upstreams, and any extraEgress rules (e.g. OIDC IdP / Slack API).
+networkPolicy:
+  enabled: false
+  ingress:
+    # List of NetworkPolicyPeer entries allowed to reach port 8080.
+    # Leave empty to allow port 8080 from any source; set selectors in production.
+    from: []
+  egress:
+    # Allow DNS resolution (UDP/TCP 53).
+    dns:
+      enabled: true
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: "kube-system"
+      podSelector: {}
+    # Allow egress to the existing PostgreSQL server.
+    postgres:
+      port: 5432
+      # List of NetworkPolicyPeer entries (ipBlock, namespaceSelector, podSelector).
+      to: []
+    # Allow egress to the existing Redis server.
+    redis:
+      port: 6379
+      # List of NetworkPolicyPeer entries (ipBlock, namespaceSelector, podSelector).
+      to: []
+    # List of upstream egress rules: each item has `port`, optional `protocol` (default TCP),
+    # and `to` (list of NetworkPolicyPeer entries).
+    # Example:
+    #   upstreams:
+    #     - port: 443
+    #       protocol: "TCP"
+    #       to:
+    #         - ipBlock:
+    #             cidr: "10.20.0.0/16"
+    upstreams: []
+    # Additional raw Kubernetes NetworkPolicyEgressRule entries (e.g. OIDC IdP or Slack HTTPS).
+    extraEgress: []
+
+# Kubernetes health probes targeting the public GET /api/ui/config endpoint (no token required).
+startupProbe:
+  httpGet:
+    path: "/api/ui/config"
+    port: "http"
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 30
+
+readinessProbe:
+  httpGet:
+    path: "/api/ui/config"
+    port: "http"
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+livenessProbe:
+  httpGet:
+    path: "/api/ui/config"
+    port: "http"
+  periodSeconds: 15
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Pod scheduling constraints.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Image used by the `helm test` connection check pod.
+test:
+  image:
+    repository: "busybox"
+    tag: "1.37"
+    pullPolicy: "IfNotPresent"

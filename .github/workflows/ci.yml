@@ -28,6 +28,18 @@ jobs:
       - name: Build and verify
         run: chmod +x mvnw && ./mvnw -B verify
 
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Helm 3 is preinstalled on GitHub-hosted Ubuntu runners.
+      - name: Lint chart
+        run: helm lint deploy/helm/vetogate -f deploy/helm/vetogate/ci/test-values.yaml --strict
+
+      - name: Render chart
+        run: helm template vetogate deploy/helm/vetogate -f deploy/helm/vetogate/ci/test-values.yaml > /dev/null
+
   demo:
     needs: build
     runs-on: ubuntu-latest

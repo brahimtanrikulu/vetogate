@@ -12,15 +12,17 @@ function encodeBase64Url(input: string): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function makeValidJwt(sub: string, scope = 'vetogate:approve'): string {
+function makeValidJwt(sub: string, scope = 'vetogate:approve', tenant?: string): string {
   const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = encodeBase64Url(
-    JSON.stringify({
-      sub,
-      exp: Math.floor(Date.now() / 1000) + 3600,
-      scope,
-    }),
-  );
+  const claims: Record<string, unknown> = {
+    sub,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    scope,
+  };
+  if (tenant !== undefined) {
+    claims['tenant'] = tenant;
+  }
+  const payload = encodeBase64Url(JSON.stringify(claims));
   return `${header}.${payload}.sig`;
 }
 
@@ -85,5 +87,23 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(getTabLabels()).toEqual(['Approvals', 'Audit']);
+  });
+
+  it('shows the tenant ID next to the signed-in user when the tenant claim exists and hides it otherwise', () => {
+    const auth = TestBed.inject(AuthService);
+    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve'));
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.tenant-pill')).toBeNull();
+
+    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve', 'acme'));
+    fixture.detectChanges();
+
+    const tenantPill = host.querySelector('.tenant-pill');
+    expect(tenantPill).not.toBeNull();
+    expect(tenantPill?.textContent?.trim()).toBe('acme');
   });
 });

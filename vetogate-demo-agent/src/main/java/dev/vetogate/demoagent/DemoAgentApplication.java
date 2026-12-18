@@ -8,10 +8,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,11 +33,15 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
 
 /**
  * Demo agent: connects to the gateway, demonstrates rejection of an unauthenticated
@@ -73,7 +79,10 @@ public class DemoAgentApplication {
     @Bean
     ApplicationRunner demo(
             @Value("${vetogate.demo.gateway-url}") String gatewayUrl,
-            @Value("${vetogate.demo.dev-hmac-secret}") String secret,
+            @Value("${vetogate.demo.dev-hmac-secret:}") String secret,
+            @Value("${vetogate.demo.token-uri:}") String tokenUri,
+            @Value("${vetogate.demo.client-id:}") String clientId,
+            @Value("${vetogate.demo.client-secret:}") String clientSecret,
             @Value("${vetogate.demo.agent-id}") String agentId,
             @Value("${vetogate.demo.on-behalf-of}") String onBehalfOf,
             @Value("${vetogate.demo.skip-injection:false}") boolean skipInjection,
@@ -83,6 +92,18 @@ public class DemoAgentApplication {
             @Value("${vetogate.demo.auto-decide:false}") boolean autoDecide,
             @Value("${vetogate.demo.approval-wait:5m}") Duration approvalWait,
             @Value("${vetogate.demo.call-timeout:90s}") Duration callTimeout) {
+        boolean clientCredentialsMode = tokenUri != null && !tokenUri.isBlank();
+        if (clientCredentialsMode && autoDecide) {
+            throw new IllegalStateException(
+                    "vetogate.demo.auto-decide=true cannot be used together with vetogate.demo.token-uri "
+                            + "(auto-decide requires local dev-login HS256 approver tokens)");
+        }
+        if (clientCredentialsMode
+                && (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank())) {
+            throw new IllegalStateException(
+                    "vetogate.demo.client-id and vetogate.demo.client-secret are required when "
+                            + "vetogate.demo.token-uri is set");
+        }
         return args -> {
             out.println("1) Request without token");
             int unauthStatus = unauthenticatedStatus(gatewayUrl);
@@ -91,12 +112,20 @@ public class DemoAgentApplication {
                 throw new IllegalStateException("Step 1 failed: expected HTTP 401 without token, got " + unauthStatus);
             }
 
-            Duration tokenTtl = Duration.ofMinutes(5).plus(approvalWait.multipliedBy(2));
-            String token = devToken(secret, agentId, onBehalfOf, tokenTtl);
+            Supplier<String> tokenSupplier;
+            if (clientCredentialsMode) {
+                tokenSupplier = new ClientCredentialsTokenSupplier(tokenUri.trim(), clientId.trim(), clientSecret);
+            }
+            else {
+                Duration tokenTtl = Duration.ofMinutes(5).plus(approvalWait.multipliedBy(2));
+                String token = devToken(secret, agentId, onBehalfOf, tokenTtl);
+                tokenSupplier = () -> token;
+            }
             McpSyncClient gateway = McpClient
                     .sync(HttpClientMcpTransport.builder(gatewayUrl)
                             .requestCustomizer(McpHttpRequestCustomizer.fromSync(
-                                    (request, headers, context) -> headers.set("Authorization", "Bearer " + token)))
+                                    (request, headers, context) ->
+                                            headers.set("Authorization", "Bearer " + tokenSupplier.get())))
                             .build())
                     .clientInfo(McpSchema.Implementation.builder(agentId, "0.1.0").build())
                     // Must be longer than the gateway's synchronous approval wait.
@@ -592,6 +621,81 @@ public class DemoAgentApplication {
     }
 
     private record PollOutcome(McpSchema.CallToolResult result, String status, boolean timedOut) {
+    }
+
+    /**
+     * Fetches and caches OAuth 2.0 {@code client_credentials} access tokens using HTTP Basic
+     * authentication and a form-encoded request body, refreshing 30 seconds before {@code expires_in}.
+     */
+    static final class ClientCredentialsTokenSupplier implements Supplier<String> {
+
+        private static final Duration REFRESH_SKEW = Duration.ofSeconds(30);
+
+        private final RestClient restClient;
+
+        private final String tokenUri;
+
+        private final String clientId;
+
+        private final String clientSecret;
+
+        private final Clock clock;
+
+        private String cachedToken;
+
+        private Instant refreshAt;
+
+        ClientCredentialsTokenSupplier(String tokenUri, String clientId, String clientSecret) {
+            this(RestClient.create(), tokenUri, clientId, clientSecret, Clock.systemUTC());
+        }
+
+        ClientCredentialsTokenSupplier(
+                RestClient restClient,
+                String tokenUri,
+                String clientId,
+                String clientSecret,
+                Clock clock) {
+            this.restClient = restClient;
+            this.tokenUri = tokenUri;
+            this.clientId = clientId;
+            this.clientSecret = clientSecret;
+            this.clock = clock;
+        }
+
+        @Override
+        public synchronized String get() {
+            Instant now = clock.instant();
+            if (cachedToken != null && refreshAt != null && now.isBefore(refreshAt)) {
+                return cachedToken;
+            }
+            MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+            form.add("grant_type", "client_credentials");
+            form.add("scope", "vetogate:agent");
+
+            String responseBody = restClient.post()
+                    .uri(tokenUri)
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .headers(headers -> headers.setBasicAuth(clientId, clientSecret, StandardCharsets.UTF_8))
+                    .body(form)
+                    .retrieve()
+                    .body(String.class);
+
+            if (responseBody == null || responseBody.isBlank()) {
+                throw new IllegalStateException("Empty token response from " + tokenUri);
+            }
+            JsonNode json = JSON.readTree(responseBody);
+            String accessToken = json.path("access_token").asString("");
+            if (accessToken.isBlank()) {
+                throw new IllegalStateException("Token response from " + tokenUri + " did not include access_token");
+            }
+            long expiresInSeconds = json.path("expires_in").asLong(0L);
+            Duration ttl = Duration.ofSeconds(Math.max(0L, expiresInSeconds));
+            Duration cacheDuration = ttl.compareTo(REFRESH_SKEW) > 0 ? ttl.minus(REFRESH_SKEW) : Duration.ZERO;
+            this.cachedToken = accessToken;
+            this.refreshAt = now.plus(cacheDuration);
+            return accessToken;
+        }
     }
 
     /**

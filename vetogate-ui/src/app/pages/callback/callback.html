@@ -1,0 +1,16 @@
+<section class="login-container">
+  <article class="glass-card callback-card" aria-live="polite">
+    @if (working()) {
+      <h1 class="callback-card__title">Signing in</h1>
+      <p class="callback-card__status">Completing sign-in…</p>
+    } @else if (errorMessage(); as message) {
+      <h1 class="callback-card__title">Sign-in failed</h1>
+      <div class="alert alert--error" role="alert">
+        {{ message }}
+      </div>
+      <div class="callback-card__actions">
+        <a class="btn btn--primary callback-card__back" routerLink="/login">Back to sign in</a>
+      </div>
+    }
+  </article>
+</section>

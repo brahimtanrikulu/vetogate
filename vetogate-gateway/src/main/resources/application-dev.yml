@@ -13,6 +13,8 @@ spring:
           request-state-secret: dev-only-request-state-secret-0123456789
 
 vetogate:
+  pii:
+    enabled: true
   policy:
     location: classpath:policy-dev.yml
   budget:

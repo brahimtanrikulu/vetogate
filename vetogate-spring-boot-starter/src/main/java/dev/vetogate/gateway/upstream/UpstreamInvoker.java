@@ -1,16 +1,20 @@
 package dev.vetogate.gateway.upstream;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import dev.vetogate.gateway.budget.BudgetService;
+import dev.vetogate.gateway.observability.VetogateObservations;
 import dev.vetogate.gateway.security.CallerContext;
+import io.micrometer.observation.Observation;
 import io.modelcontextprotocol.modern.McpException;
 import io.modelcontextprotocol.modern.McpSchema;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,9 +33,20 @@ public class UpstreamInvoker {
 
     private final BudgetService budgetService;
 
-    public UpstreamInvoker(UpstreamClients upstreams, BudgetService budgetService) {
+    private final VetogateObservations observations;
+
+    @Autowired
+    public UpstreamInvoker(
+            UpstreamClients upstreams,
+            BudgetService budgetService,
+            VetogateObservations observations) {
         this.upstreams = upstreams;
         this.budgetService = budgetService;
+        this.observations = Objects.requireNonNull(observations, "observations");
+    }
+
+    public UpstreamInvoker(UpstreamClients upstreams, BudgetService budgetService) {
+        this(upstreams, budgetService, VetogateObservations.noop());
     }
 
     /**
@@ -44,38 +59,56 @@ public class UpstreamInvoker {
             String upstream,
             String upstreamTool,
             McpSchema.CallToolRequest request) {
-        McpSyncClient client = requireClient(upstream);
-        long startNanos = System.nanoTime();
-        try {
-            return upstreams.asCaller(caller, () -> {
-                var call = client.tool(upstreamTool)
-                        .arguments(request.arguments() == null ? Map.of() : request.arguments());
-                if (request.inputResponses() != null) {
-                    call = call.inputResponses(request.inputResponses());
-                }
-                if (request.requestState() != null) {
-                    call = call.requestState(request.requestState());
-                }
-                return call.callOnce();
-            });
-        }
-        catch (McpException e) {
-            // Propagate upstream protocol errors (e.g. invalid parameters) directly to the agent.
-            throw e;
-        }
-        catch (RuntimeException e) {
-            // Connection or timeout failure: do not leak internal details to the agent; correlate via log.
-            log.warn("Upstream '{}' call failed: {}", upstream, e.toString());
-            return McpSchema.CallToolResult.builder()
-                    .addContent(McpSchema.TextContent.builder(
-                            "Upstream '" + upstream + "' is currently unavailable. Correlation: " + caller.correlationId())
-                            .build())
-                    .isError(true)
-                    .build();
-        }
-        finally {
-            recordElapsed(caller, startNanos);
-        }
+        Observation observation = observations.upstreamCall(upstream, catalogToolName(upstream, upstreamTool));
+        return observation.observe(() -> {
+            McpSyncClient client;
+            try {
+                client = requireClient(upstream);
+            }
+            catch (RuntimeException e) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_OUTCOME,
+                        VetogateObservations.OUTCOME_ERROR);
+                throw e;
+            }
+            long startNanos = System.nanoTime();
+            try {
+                McpSchema.CallToolOutcome outcome = upstreams.asCaller(caller, () -> {
+                    var call = client.tool(upstreamTool)
+                            .arguments(request.arguments() == null ? Map.of() : request.arguments());
+                    if (request.inputResponses() != null) {
+                        call = call.inputResponses(request.inputResponses());
+                    }
+                    if (request.requestState() != null) {
+                        call = call.requestState(request.requestState());
+                    }
+                    return call.callOnce();
+                });
+                recordOutcome(observation, outcome);
+                return outcome;
+            }
+            catch (McpException e) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_OUTCOME,
+                        VetogateObservations.OUTCOME_ERROR);
+                // Propagate upstream protocol errors (e.g. invalid parameters) directly to the agent.
+                throw e;
+            }
+            catch (RuntimeException e) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_OUTCOME,
+                        VetogateObservations.OUTCOME_ERROR);
+                observation.error(e);
+                // Connection or timeout failure: do not leak internal details to the agent; correlate via log.
+                log.warn("Upstream '{}' call failed: {}", upstream, e.toString());
+                return McpSchema.CallToolResult.builder()
+                        .addContent(McpSchema.TextContent.builder(
+                                "Upstream '" + upstream + "' is currently unavailable. Correlation: " + caller.correlationId())
+                                .build())
+                        .isError(true)
+                        .build();
+            }
+            finally {
+                recordElapsed(caller, startNanos);
+            }
+        });
     }
 
     /**
@@ -87,17 +120,47 @@ public class UpstreamInvoker {
             String upstream,
             String upstreamTool,
             Map<String, Object> arguments) {
-        McpSyncClient client = requireClient(upstream);
-        Map<String, Object> safeArgs = arguments == null ? Map.of() : arguments;
-        long startNanos = System.nanoTime();
-        try {
-            return upstreams.asCaller(caller, () -> client.tool(upstreamTool)
-                    .arguments(safeArgs)
-                    .callOnce());
-        }
-        finally {
-            recordElapsed(caller, startNanos);
-        }
+        Observation observation = observations.upstreamCall(upstream, catalogToolName(upstream, upstreamTool));
+        return observation.observe(() -> {
+            McpSyncClient client;
+            try {
+                client = requireClient(upstream);
+            }
+            catch (RuntimeException e) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_OUTCOME,
+                        VetogateObservations.OUTCOME_ERROR);
+                throw e;
+            }
+            Map<String, Object> safeArgs = arguments == null ? Map.of() : arguments;
+            long startNanos = System.nanoTime();
+            try {
+                McpSchema.CallToolOutcome outcome = upstreams.asCaller(caller, () -> client.tool(upstreamTool)
+                        .arguments(safeArgs)
+                        .callOnce());
+                recordOutcome(observation, outcome);
+                return outcome;
+            }
+            catch (RuntimeException e) {
+                observation.lowCardinalityKeyValue(VetogateObservations.KEY_OUTCOME,
+                        VetogateObservations.OUTCOME_ERROR);
+                throw e;
+            }
+            finally {
+                recordElapsed(caller, startNanos);
+            }
+        });
+    }
+
+    private static void recordOutcome(Observation observation, McpSchema.CallToolOutcome outcome) {
+        boolean isError = outcome instanceof McpSchema.CallToolResult callResult
+                && Boolean.TRUE.equals(callResult.isError());
+        observation.lowCardinalityKeyValue(
+                VetogateObservations.KEY_OUTCOME,
+                isError ? VetogateObservations.OUTCOME_ERROR : VetogateObservations.OUTCOME_SUCCESS);
+    }
+
+    private static String catalogToolName(String upstream, String upstreamTool) {
+        return upstream + "." + upstreamTool;
     }
 
     private void recordElapsed(CallerContext caller, long startNanos) {

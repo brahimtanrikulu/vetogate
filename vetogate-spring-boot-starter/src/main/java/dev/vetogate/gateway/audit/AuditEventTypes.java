@@ -23,6 +23,8 @@ public final class AuditEventTypes {
 
     public static final String APPROVAL_EXECUTED = "approval.executed";
 
+    public static final String APPROVAL_EXECUTION_UNKNOWN = "approval.execution_unknown";
+
     public static final String CIRCUIT_RESET = "circuit.reset";
 
     public static final String BUDGET_REDIS_FAILURE_ALLOWED = "budget.redis_failure_allowed";
@@ -37,6 +39,7 @@ public final class AuditEventTypes {
             APPROVAL_REJECTED,
             APPROVAL_EXPIRED,
             APPROVAL_EXECUTED,
+            APPROVAL_EXECUTION_UNKNOWN,
             CIRCUIT_RESET,
             BUDGET_REDIS_FAILURE_ALLOWED);
 

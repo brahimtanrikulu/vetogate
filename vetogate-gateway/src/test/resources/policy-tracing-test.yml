@@ -1,0 +1,26 @@
+# Integration test policy for OpenTelemetry / Micrometer Observation tracing tests.
+version: "2026-12-18.tracing-test"
+rules:
+  - id: read-balance
+    description: "Allow balance reads"
+    tools:
+      - "payments.get_balance"
+    effect: allow
+    risk: LOW
+
+  - id: deny-large-refund
+    description: "Deny refunds above 1000"
+    tools:
+      - "payments.refund_payment"
+    when:
+      - arg: amount
+        op: gt
+        value: 1000
+    effect: deny
+
+  - id: allow-small-refund
+    description: "Allow small refunds"
+    tools:
+      - "payments.refund_payment"
+    effect: allow
+    risk: MEDIUM

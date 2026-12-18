@@ -49,6 +49,7 @@ class UiSecurityTest {
                 .hasValueSatisfying(csp -> assertThat(csp)
                         .contains("script-src 'self'")
                         .contains("style-src 'self' 'unsafe-inline'")
+                        .contains("connect-src 'self';")
                         .contains("frame-ancestors 'none'"));
         assertThat(response.headers().firstValue("X-Frame-Options")).hasValue("DENY");
         assertThat(response.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
@@ -77,6 +78,14 @@ class UiSecurityTest {
         HttpResponse<String> login = get("/approvals/login");
         assertThat(login.statusCode()).isEqualTo(200);
         assertThat(login.body()).contains("<app-root");
+
+        HttpResponse<String> callback = get("/approvals/callback");
+        assertThat(callback.statusCode()).isEqualTo(200);
+        assertThat(callback.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(value -> assertThat(value).startsWith("text/html"));
+        assertThat(callback.body()).contains("<app-root");
+        assertThat(callback.headers().firstValue("Content-Security-Policy"))
+                .hasValueSatisfying(csp -> assertThat(csp).contains("connect-src 'self';"));
 
         HttpResponse<String> audit = get("/approvals/audit");
         assertThat(audit.statusCode()).isEqualTo(200);
@@ -119,6 +128,8 @@ class UiSecurityTest {
         JsonNode body = JSON.readTree(response.body());
         assertThat(body.get("devLogin").isBoolean()).isTrue();
         assertThat(body.get("devLogin").booleanValue()).isFalse();
+        assertThat(body.has("oidc")).isTrue();
+        assertThat(body.get("oidc").isNull()).isTrue();
         assertThat(response.headers().firstValue("Content-Security-Policy")).isEmpty();
     }
 

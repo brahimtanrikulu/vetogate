@@ -1,7 +1,9 @@
 package dev.vetogate.gateway;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.annotatedWith;
 import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.metaAnnotatedWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -29,6 +31,7 @@ import dev.vetogate.gateway.autoconfigure.VetogateAutoConfiguration;
 import dev.vetogate.gateway.policy.PolicyConfig;
 import dev.vetogate.gateway.policy.PolicyProperties;
 import dev.vetogate.gateway.security.SecurityConfig;
+import dev.vetogate.gateway.ui.UiProperties;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -51,6 +54,7 @@ class ArchitectureTest {
             .that().resideInAPackage("..policy..")
             .and().areNotAssignableTo(PolicyConfig.class)
             .and().areNotAssignableTo(PolicyProperties.class)
+            .and().areNotAssignableTo(PolicyProperties.Opa.class)
             .should().dependOnClassesThat().resideInAPackage("org.springframework..")
             .because("the policy engine core must stay pure Java without Spring dependencies");
 
@@ -101,16 +105,20 @@ class ArchitectureTest {
             .because("other packages must go through AuditLog and AuditVerifier rather than accessing "
                     + "AuditRepository directly (except auto-configuration wiring)");
 
+    // Narrowed: SecurityConfig reads UiProperties to extend the UI CSP connect-src with the OIDC issuer origin.
     @ArchTest
     static final ArchRule securityDoesNotDependOnFeaturePackages = noClasses()
             .that().resideInAPackage("..security..")
-            .should().dependOnClassesThat().resideInAnyPackage(
-                    "..approval..",
-                    "..audit..",
-                    "..budget..",
-                    "..catalog..",
-                    "..ui..")
-            .because("security is a foundational cross-cutting layer and must not depend on feature packages");
+            .should().dependOnClassesThat(
+                    resideInAnyPackage(
+                            "..approval..",
+                            "..audit..",
+                            "..budget..",
+                            "..catalog..",
+                            "..ui..")
+                            .and(not(assignableTo(UiProperties.class))))
+            .because("security is a foundational cross-cutting layer and must not depend on feature packages "
+                    + "(excluding UiProperties, which SecurityConfig reads to configure the UI CSP)");
 
     // Omitted for now because current gateway slices have cycles inside {approval, audit, budget, catalog, upstream}:
     // - approval <-> audit: ApprovalService depends on AuditLog/AuditEntry, while AuditEntry.fromApproval depends on Approval.

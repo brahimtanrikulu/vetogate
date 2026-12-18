@@ -30,7 +30,13 @@ export class App {
 
   protected readonly isApprovalsRoute = computed(() => {
     const path = this.currentUrl().split(/[?#]/, 1)[0] ?? '';
-    return !this.isAuditRoute() && path !== '/login' && !path.startsWith('/login/');
+    return (
+      !this.isAuditRoute() &&
+      path !== '/login' &&
+      !path.startsWith('/login/') &&
+      path !== '/callback' &&
+      !path.startsWith('/callback/')
+    );
   });
 
   protected onLogout(): void {

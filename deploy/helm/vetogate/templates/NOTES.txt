@@ -1,0 +1,45 @@
+Vetogate gateway has been deployed!
+
+1. Access the approval screen and MCP endpoint:
+{{- if .Values.ingress.enabled }}
+{{- $scheme := ternary "https" "http" (gt (len .Values.ingress.tls) 0) }}
+{{- range $host := .Values.ingress.hosts }}
+  Approval screen: {{ $scheme }}://{{ $host.host }}/approvals/
+  MCP endpoint:    {{ $scheme }}://{{ $host.host }}/mcp
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "vetogate.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo "Approval screen: http://$NODE_IP:$NODE_PORT/approvals/"
+  echo "MCP endpoint:    http://$NODE_IP:$NODE_PORT/mcp"
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+        Watch status with: kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "vetogate.fullname" . }}
+  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "vetogate.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
+  echo "Approval screen: http://$SERVICE_IP:{{ .Values.service.port }}/approvals/"
+  echo "MCP endpoint:    http://$SERVICE_IP:{{ .Values.service.port }}/mcp"
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "vetogate.fullname" . }} 8080:{{ .Values.service.port }}
+  Approval screen: http://127.0.0.1:8080/approvals/
+  MCP endpoint:    http://127.0.0.1:8080/mcp
+
+  From inside the cluster, agents can connect directly to:
+  http://{{ include "vetogate.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/mcp
+{{- end }}
+
+2. Authentication & security reminder:
+  - The container image's `demo` profile is disabled by this chart (`java -jar /app/gateway.jar`).
+  - Developer login (`vetogate.security.dev-login`) is OFF.
+  - Agents must authenticate to `/mcp` with a Bearer JWT accepted by your configured IdP.
+{{- $ui := default (dict) .Values.auth.ui }}
+{{- $oidc := default (dict) $ui.oidc }}
+{{- if and $oidc.issuer $oidc.clientId }}
+  - Browser OIDC sign-in is ENABLED for the approval screen (issuer: {{ $oidc.issuer }}).
+    Ensure your IdP client allows redirect URI: <gateway-url>/approvals/callback
+{{- else }}
+  - Browser OIDC sign-in is disabled (auth.ui.oidc.issuer/clientId not set).
+    Approvers can paste a valid IdP access token in the UI or call the REST API directly.
+{{- end }}
+
+3. Verify the deployment:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}

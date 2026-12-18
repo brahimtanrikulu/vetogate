@@ -62,10 +62,21 @@ describe('ApprovalApi', () => {
   });
 
   it('fetches ui config and requests dev token with optional admin flag', () => {
-    api.getUiConfig().subscribe();
+    let receivedConfig: unknown;
+    api.getUiConfig().subscribe((config) => {
+      receivedConfig = config;
+    });
     const cfgReq = httpMock.expectOne('/api/ui/config');
     expect(cfgReq.request.method).toBe('GET');
-    cfgReq.flush({ devLogin: true });
+    cfgReq.flush({ devLogin: true, oidc: null });
+    expect(receivedConfig).toEqual({ devLogin: true, oidc: null });
+
+    let normalizedConfig: unknown;
+    api.getUiConfig().subscribe((config) => {
+      normalizedConfig = config;
+    });
+    httpMock.expectOne('/api/ui/config').flush({ devLogin: false });
+    expect(normalizedConfig).toEqual({ devLogin: false, oidc: null });
 
     api.requestDevToken('mehmet').subscribe();
     const tokenReq = httpMock.expectOne('/api/dev/token');

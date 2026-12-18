@@ -65,6 +65,13 @@ Cursor, a Python agent) is used, that protection disappears. Vetogate sits
 | 📜 | Hash-chained audit log, `verify` API, independent CLI verifier, checkpoints, audit screen | ✅ Phase 5 |
 | 🎬 | One-command demo with `docker compose up`, prompt-injection scenario, ArchUnit rules, CI | ✅ Phase 6 |
 | 🧩 | Embeddable Spring Boot starter: add one dependency to an existing service | ✅ Phase 7 |
+| 🔑 | Approver sign-in with OIDC (Authorization Code + PKCE), local demo identity provider | ✅ Post-MVP ([ADR-008](docs/adr/ADR-008-oidc-approver-sign-in.md)) |
+| 💬 | Approve or reject from Slack, signed interactions, mapped approvers | ✅ Post-MVP ([ADR-009](docs/adr/ADR-009-slack-approval.md)) |
+| 🕶️ | PII masking in results and approval views (e-mail, phone, card, IBAN, TR ID) | ✅ Post-MVP ([ADR-010](docs/adr/ADR-010-pii-masking.md)) |
+| ⚖️ | Open Policy Agent adapter (Rego), fail-closed | ✅ Post-MVP ([ADR-011](docs/adr/ADR-011-opa-adapter.md)) |
+| 🔭 | Tracing via Micrometer Observation, OTLP export to OpenTelemetry | ✅ Post-MVP ([ADR-012](docs/adr/ADR-012-tracing.md)) |
+| ☸️ | Helm chart for Kubernetes | ✅ Post-MVP ([chart](deploy/helm/vetogate/README.md)) |
+| 🏢 | Multi-tenant mode: per-tenant policy, upstreams, budgets, approvals, audit view | ✅ Post-MVP ([ADR-013](docs/adr/ADR-013-multi-tenancy.md)) |
 
 Detailed plan: [docs/ROADMAP.md](docs/ROADMAP.md)
 
@@ -123,6 +130,18 @@ Expected agent output (shortened):
 9) Audit chain
    Verify: valid=true, checked=23, lastSeq=23, headHash=6f721eaa…ccee
 ```
+
+### Sign in with OIDC (local demo identity provider)
+
+```bash
+docker compose -f compose.yaml -f compose.oidc.yaml up --build
+```
+
+Open http://localhost:8080/approvals/, choose **Sign in with SSO** and sign in at the local demo
+identity provider (http://localhost:9000) as `mehmet` / `mehmet` (approve, audit, admin) or
+`ayse` / `ayse` (approve only). The demo agent gets its own token from the same provider with
+client credentials. In production, point `spring.security.oauth2.resourceserver.jwt.*` and
+`vetogate.ui.oidc.*` at your identity provider ([ADR-008](docs/adr/ADR-008-oidc-approver-sign-in.md)).
 
 ### Build and test from source
 
@@ -238,11 +257,15 @@ vetogate:
 ```
 vetogate-spring-boot-starter/  All gateway code, auto-configured (the actual product)
   catalog/                 Single call point, unified catalog, schema pinning
-  policy/                  YAML policy loader and decision engine
+  policy/                  YAML policy engine and OPA adapter
   approval/                Approval state machine, REST API, webhook (Postgres)
   budget/                  Budget counters, loop breaker, circuit API (Redis)
   audit/                   Hash-chained audit log, verify, checkpoints, audit API
-  ui/                      Serves the approval screen, developer login
+  ui/                      Serves the approval screen, OIDC settings, developer login
+  slack/                   Slack approval messages and signed interactions
+  pii/                     PII detectors and masking
+  observability/           Micrometer observations (traces)
+  tenancy/                 Multi-tenant settings and routing
   security/                JWT validation, agent/user/session identity
   upstream/                HTTP and stdio connections to the backing MCP servers
   web/                     Correlation ID
@@ -253,15 +276,18 @@ vetogate-audit-cli/        Independent audit chain verifier (no Spring, no gatew
 vetogate-fake-payments/    Fake payments MCP server (HTTP)
 vetogate-fake-db/          Fake customer database MCP server (HTTP or stdio)
 vetogate-demo-agent/       Scripted sample agent (incl. the prompt-injection scenario)
-Dockerfile, compose.yaml   One-command demo stack
-.github/workflows/ci.yml   Build + tests, then the Docker demo unattended
+vetogate-demo-idp/         Local demo identity provider (Spring Authorization Server)
+Dockerfile, compose.yaml   One-command demo stack; compose.oidc.yaml adds OIDC sign-in
+deploy/helm/vetogate/      Helm chart
+.github/workflows/ci.yml   Build + tests, Helm lint, then the Docker demo unattended
 docs/
   ARCHITECTURE.md          Illustrated walkthrough
   ROADMAP.md               Phases and "done" criteria
   RESEARCH.md              Market and technical research
   adr/                     Architecture decision records
   phase-0/                 Name check, versions, first spike result
-  phase-1/ … phase-7/      Phase results and known gaps
+  phase-1/ … phase-8/      Phase results and known gaps
+  examples/opa/            Example Rego policy for the OPA adapter
   img/demo.gif             Demo animation
 ```
 
@@ -272,4 +298,8 @@ schema pinning, durable human approval with a review screen, budgets and loop br
 hash-chained audit log with an independent verifier, a one-command demo with an end-to-end
 prompt-injection scenario, and an embeddable Spring Boot starter. First version: tag `v0.1.0`,
 release notes in [CHANGELOG.md](CHANGELOG.md).
+After 0.1.0 the post-MVP list is done on `main` (unreleased): OIDC sign-in, Slack approval, PII
+masking, OPA adapter, tracing, Helm chart and multi-tenant mode, plus hardening (stuck executions,
+Redis Cluster keys, sliding window, dedicated JWT decoder, configurable MCP path, no package cycles).
+Details: [docs/phase-8/result.md](docs/phase-8/result.md).
 Not yet suitable for production use.

@@ -186,6 +186,38 @@ describe('ApprovalDetailPage', () => {
 
     expect(buttons).not.toContain('Approve');
     expect(buttons).not.toContain('Reject');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
+      'Execution outcome unknown — check the upstream system before retrying',
+    );
+
+    fixture.destroy();
+  });
+
+  it('shows warning alert and badge when execution state is UNKNOWN', () => {
+    const fixture = TestBed.createComponent(ApprovalDetailPage);
+    fixture.componentRef.setInput('id', VALID_ID);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(
+      makeApproval({
+        status: 'APPROVED',
+        decidedBy: 'mehmet',
+        decidedAt: '2026-12-18T09:50:00Z',
+        execution: 'UNKNOWN',
+        executedAt: null,
+        result: null,
+      }),
+    );
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const warningAlert = host.querySelector('.alert--warning') as HTMLElement | null;
+    expect(warningAlert).toBeTruthy();
+    expect(warningAlert?.textContent).toContain(
+      'Execution outcome unknown — check the upstream system before retrying',
+    );
+    const warningBadge = host.querySelector('.execution-warning-badge') as HTMLElement | null;
+    expect(warningBadge?.textContent?.trim()).toBe('Unknown');
 
     fixture.destroy();
   });

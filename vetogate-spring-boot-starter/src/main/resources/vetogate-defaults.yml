@@ -1,7 +1,8 @@
 # Default configuration shipped with vetogate-spring-boot-starter.
 # Added at the lowest property source precedence so any host application setting overrides these values.
 # Mandatory settings without safe defaults (spring.ai.mcp.server.modern.request-state-secret,
-# vetogate.policy.location, and JWT verification) are intentionally omitted here.
+# vetogate.policy.location in yaml mode or vetogate.policy.opa.url in opa mode, and JWT verification)
+# are intentionally omitted here.
 
 spring:
   ai:
@@ -17,11 +18,19 @@ vetogate:
   catalog:
     ttl: 30s
   policy:
+    engine: yaml
     on-pin-change: block
+    opa:
+      # url: http://localhost:8181
+      decision-path: vetogate/decision
+      visible-path: vetogate/visible
+      timeout: 2s
+      version-label: opa
   approval:
     ttl: 15m
     sync-wait: 30s
     expiry-check: 30s
+    stuck-execution-timeout: 5m
     ui-base-url: http://localhost:8080/approvals
     webhook-url:
     webhook-secret:
@@ -29,6 +38,7 @@ vetogate:
     enabled: true
     on-redis-failure: deny
     window: 1h
+    window-mode: fixed
     limits:
       session:
         calls: 100
@@ -48,11 +58,62 @@ vetogate:
       cooldown: 5m
   security:
     dev-login: false
+  ui:
+    # Optional OIDC sign-in for the approval UI (Authorization Code + PKCE).
+    # Leave empty to disable; set both issuer and client-id to enable.
+    oidc:
+      issuer:
+      client-id:
   audit:
     on-failure: deny
     checkpoint:
       interval: 1h
       file:
       secret:
+  # Optional Slack approval integration (disabled by default).
+  # Set enabled: true and provide bot-token, signing-secret, channel, and approvers to activate.
+  slack:
+    enabled: false
+    # bot-token:
+    # signing-secret:
+    # channel:
+    # api-base-url: https://slack.com/api
+    # max-clock-skew: 5m
+    # include-arguments: false
+    # approvers:
+    #   U024BE7LH: mehmet
+  # Optional PII masking in tool results and human-facing approval views (disabled by default).
+  # Set enabled: true to mask personal data before it leaves the gateway or appears in approval views.
+  pii:
+    enabled: false
+    # mode: PARTIAL
+    # detectors:
+    #   - email
+    #   - phone
+    #   - card
+    #   - iban
+    #   - tr_id
+    # tools:
+    #   - "*"
+    # custom:
+    #   employee_id: "EMP-[0-9]{6}"
+  # Optional multi-tenant mode (disabled by default).
+  # Set enabled: true and declare at least one tenant to isolate policies, upstreams, budgets, approvals, and audit views.
+  tenancy:
+    enabled: false
+    claim: tenant
+    # tenants:
+    #   acme:
+    #     policy-location: classpath:policy-acme.yml
+    #     upstreams:
+    #       - payments
+    #     budget:
+    #       session:
+    #         calls: 100
+    #       agent:
+    #         calls: 1000
+    #   globex:
+    #     upstreams:
+    #       - db
   # Upstreams: each uses either 'url' (HTTP) or 'command' + 'args' (stdio).
   upstreams: {}

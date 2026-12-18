@@ -3,6 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApprovalApi } from '../../core/approval-api';
 import { AuthService, sanitizeReturnUrl } from '../../core/auth.service';
+import { OidcConfig } from '../../core/models';
+import { OidcService } from '../../core/oidc.service';
 import { parseApiError } from '../../core/problem';
 
 @Component({
@@ -14,12 +16,17 @@ import { parseApiError } from '../../core/problem';
 export class LoginPage implements OnInit {
   private readonly api = inject(ApprovalApi);
   private readonly auth = inject(AuthService);
+  private readonly oidc = inject(OidcService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly devLogin = signal(false);
+  protected readonly oidcConfig = signal<OidcConfig | null>(null);
   protected readonly configLoaded = signal(false);
+
+  protected readonly oidcStarting = signal(false);
+  protected readonly oidcError = signal<string | null>(null);
 
   protected readonly devSubject = signal('');
   protected readonly devAdmin = signal(false);
@@ -36,13 +43,35 @@ export class LoginPage implements OnInit {
       .subscribe({
         next: (config) => {
           this.devLogin.set(config.devLogin === true);
+          this.oidcConfig.set(config.oidc ?? null);
           this.configLoaded.set(true);
         },
         error: () => {
           this.devLogin.set(false);
+          this.oidcConfig.set(null);
           this.configLoaded.set(true);
         },
       });
+  }
+
+  protected onSsoSignIn(): void {
+    const config = this.oidcConfig();
+    if (config === null || this.oidcStarting()) {
+      return;
+    }
+
+    this.oidcStarting.set(true);
+    this.oidcError.set(null);
+
+    const rawReturnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? '/';
+    void this.oidc.beginLogin(config, rawReturnUrl).catch((err: unknown) => {
+      this.oidcStarting.set(false);
+      const message =
+        err instanceof Error && err.message.trim().length > 0
+          ? err.message
+          : 'Failed to start single sign-on.';
+      this.oidcError.set(message);
+    });
   }
 
   protected onDevSubjectInput(event: Event): void {

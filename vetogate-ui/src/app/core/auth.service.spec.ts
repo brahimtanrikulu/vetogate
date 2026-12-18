@@ -60,6 +60,23 @@ describe('AuthService', () => {
     expect(service.hasAuditScope()).toBe(true);
   });
 
+  it('reads optional tenant claim when present and returns null when absent or blank', () => {
+    const service = TestBed.inject(AuthService);
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+
+    service.setToken(makeJwt({ sub: 'mehmet', exp: futureExp, scope: 'vetogate:approve' }));
+    expect(service.tenant()).toBeNull();
+
+    service.setToken(makeJwt({ sub: 'mehmet', exp: futureExp, scope: 'vetogate:approve', tenant: '   ' }));
+    expect(service.tenant()).toBeNull();
+
+    service.setToken(makeJwt({ sub: 'mehmet', exp: futureExp, scope: 'vetogate:approve', tenant: 'acme' }));
+    expect(service.tenant()).toBe('acme');
+
+    service.logout();
+    expect(service.tenant()).toBeNull();
+  });
+
   it('rejects expired tokens', () => {
     const service = TestBed.inject(AuthService);
     const pastExp = Math.floor(Date.now() / 1000) - 60;
@@ -87,6 +104,7 @@ describe('AuthService', () => {
     const service = TestBed.inject(AuthService);
     const futureExp = Math.floor(Date.now() / 1000) + 3600;
     service.setToken(makeJwt({ sub: 'mehmet', exp: futureExp, scope: 'vetogate:approve' }));
+    sessionStorage.setItem('vetogate.oidc.pending', '{"state":"abc"}');
 
     service.logout();
 
@@ -94,6 +112,7 @@ describe('AuthService', () => {
     expect(service.subject()).toBeNull();
     expect(service.isAuthenticated()).toBe(false);
     expect(sessionStorage.getItem('vetogate.auth.token')).toBeNull();
+    expect(sessionStorage.getItem('vetogate.oidc.pending')).toBeNull();
   });
 
   it('discards an expired token restored from sessionStorage', () => {

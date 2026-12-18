@@ -183,10 +183,24 @@
 
       <article class="glass-card section-card" aria-labelledby="section-execution">
         <h2 id="section-execution" class="section-card__title">Execution</h2>
+        @if (item.execution === 'UNKNOWN') {
+          <div class="alert alert--warning" role="alert">
+            <span class="alert__title">Warning</span>
+            <span>Execution outcome unknown — check the upstream system before retrying</span>
+          </div>
+        }
         <dl class="kv-list">
           <div class="kv-item">
             <dt>Execution state</dt>
-            <dd>{{ formatExecutionState(item.execution) }}</dd>
+            <dd>
+              @if (item.execution === 'UNKNOWN') {
+                <span class="execution-warning-badge">
+                  {{ formatExecutionState(item.execution) }}
+                </span>
+              } @else {
+                {{ formatExecutionState(item.execution) }}
+              }
+            </dd>
           </div>
           <div class="kv-item">
             <dt>Executed at</dt>

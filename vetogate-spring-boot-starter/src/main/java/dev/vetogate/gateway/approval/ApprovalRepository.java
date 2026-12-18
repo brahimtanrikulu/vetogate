@@ -39,7 +39,7 @@ public class ApprovalRepository {
             agent_id, on_behalf_of, session_id, correlation_id,
             policy_version, rule_id, status,
             created_at, expires_at, decided_at, decided_by, decision_reason,
-            execution, result, executed_at, version
+            execution, result, executed_at, version, tenant_id
             """;
 
     private final JdbcClient jdbc;
@@ -56,19 +56,22 @@ public class ApprovalRepository {
         Objects.requireNonNull(approval, "approval");
         String argumentsJson = jsonMapper.writeValueAsString(approval.arguments());
         String resultJson = approval.result() == null ? null : jsonMapper.writeValueAsString(approval.result());
+        Instant executionStartedAt = approval.execution() == ExecutionState.RUNNING
+                ? (approval.decidedAt() != null ? approval.decidedAt() : approval.createdAt())
+                : null;
         jdbc.sql("""
                 insert into approvals (
                     id, tool, upstream, upstream_tool, arguments,
                     agent_id, on_behalf_of, session_id, correlation_id,
                     policy_version, rule_id, status,
                     created_at, expires_at, decided_at, decided_by, decision_reason,
-                    execution, result, executed_at, version
+                    execution, execution_started_at, result, executed_at, version, tenant_id
                 ) values (
                     :id, :tool, :upstream, :upstreamTool, cast(:arguments as jsonb),
                     :agentId, :onBehalfOf, :sessionId, :correlationId,
                     :policyVersion, :ruleId, :status,
                     :createdAt, :expiresAt, :decidedAt, :decidedBy, :decisionReason,
-                    :execution, cast(:result as jsonb), :executedAt, :version
+                    :execution, :executionStartedAt, cast(:result as jsonb), :executedAt, :version, :tenantId
                 )
                 """)
                 .param("id", approval.id())
@@ -89,9 +92,11 @@ public class ApprovalRepository {
                 .param("decidedBy", approval.decidedBy(), Types.VARCHAR)
                 .param("decisionReason", approval.decisionReason(), Types.VARCHAR)
                 .param("execution", approval.execution().name())
+                .param("executionStartedAt", toOffsetDateTime(executionStartedAt), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("result", resultJson, Types.VARCHAR)
                 .param("executedAt", toOffsetDateTime(approval.executedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("version", approval.version())
+                .param("tenantId", approval.tenantId(), Types.VARCHAR)
                 .update();
     }
 
@@ -99,6 +104,15 @@ public class ApprovalRepository {
     public Optional<Approval> findById(UUID id) {
         return jdbc.sql("select " + SELECT_COLUMNS + " from approvals where id = :id")
                 .param("id", id)
+                .query(this::mapRow)
+                .optional();
+    }
+
+    /** Returns a single approval record by ID scoped to {@code tenantId}. */
+    public Optional<Approval> findByIdAndTenant(UUID id, String tenantId) {
+        return jdbc.sql("select " + SELECT_COLUMNS + " from approvals where id = :id and tenant_id = :tenantId")
+                .param("id", id)
+                .param("tenantId", tenantId)
                 .query(this::mapRow)
                 .optional();
     }
@@ -113,9 +127,31 @@ public class ApprovalRepository {
                 .list();
     }
 
+    /** Lists records for a tenant with the given status, newest first, up to the limit. */
+    public List<Approval> findByTenantAndStatus(String tenantId, ApprovalStatus status, int limit) {
+        return jdbc.sql("select " + SELECT_COLUMNS
+                        + " from approvals where tenant_id = :tenantId and status = :status"
+                        + " order by created_at desc limit :limit")
+                .param("tenantId", tenantId)
+                .param("status", status.name())
+                .param("limit", limit)
+                .query(this::mapRow)
+                .list();
+    }
+
     /** Lists all records, newest first, up to the limit. */
     public List<Approval> findAll(int limit) {
         return jdbc.sql("select " + SELECT_COLUMNS + " from approvals order by created_at desc limit :limit")
+                .param("limit", limit)
+                .query(this::mapRow)
+                .list();
+    }
+
+    /** Lists all records for a tenant, newest first, up to the limit. */
+    public List<Approval> findByTenant(String tenantId, int limit) {
+        return jdbc.sql("select " + SELECT_COLUMNS
+                        + " from approvals where tenant_id = :tenantId order by created_at desc limit :limit")
+                .param("tenantId", tenantId)
                 .param("limit", limit)
                 .query(this::mapRow)
                 .list();
@@ -183,7 +219,8 @@ public class ApprovalRepository {
     }
 
     /**
-     * Atomically transitions an approved, not-yet-executed record to {@code RUNNING}.
+     * Atomically transitions an approved, not-yet-executed record to {@code RUNNING} and records
+     * {@code execution_started_at}.
      *
      * @return 1 if this call won execution rights; 0 if another call claimed it or it is not eligible
      */
@@ -191,6 +228,7 @@ public class ApprovalRepository {
         return jdbc.sql("""
                 update approvals
                    set execution = 'RUNNING',
+                       execution_started_at = :now,
                        version = version + 1
                  where id = :id
                    and status = 'APPROVED'
@@ -199,6 +237,43 @@ public class ApprovalRepository {
                 """)
                 .param("id", id)
                 .param("now", toOffsetDateTime(now), Types.TIMESTAMP_WITH_TIMEZONE)
+                .update();
+    }
+
+    /**
+     * Finds records currently in {@code RUNNING} whose execution started at or before
+     * {@code startedBefore}. Falls back to {@code decided_at} / {@code created_at} if
+     * {@code execution_started_at} is null (e.g., rows migrated from older schemas).
+     */
+    public List<Approval> findStuckRunning(Instant startedBefore) {
+        Objects.requireNonNull(startedBefore, "startedBefore");
+        return jdbc.sql("select " + SELECT_COLUMNS
+                        + " from approvals"
+                        + " where execution = 'RUNNING'"
+                        + "   and coalesce(execution_started_at, decided_at, created_at) <= :startedBefore"
+                        + " order by coalesce(execution_started_at, decided_at, created_at) asc")
+                .param("startedBefore", toOffsetDateTime(startedBefore), Types.TIMESTAMP_WITH_TIMEZONE)
+                .query(this::mapRow)
+                .list();
+    }
+
+    /**
+     * Transitions a single {@code RUNNING} record to {@code UNKNOWN} using optimistic locking.
+     *
+     * @return 1 if this call transitioned the record; 0 if its state or version changed concurrently
+     */
+    public int markExecutionUnknown(UUID id, int expectedVersion) {
+        Objects.requireNonNull(id, "id");
+        return jdbc.sql("""
+                update approvals
+                   set execution = 'UNKNOWN',
+                       version = version + 1
+                 where id = :id
+                   and execution = 'RUNNING'
+                   and version = :expectedVersion
+                """)
+                .param("id", id)
+                .param("expectedVersion", expectedVersion)
                 .update();
     }
 
@@ -253,7 +328,8 @@ public class ApprovalRepository {
                 ExecutionState.valueOf(rs.getString("execution")),
                 result,
                 toInstant(rs, "executed_at"),
-                rs.getInt("version"));
+                rs.getInt("version"),
+                rs.getString("tenant_id"));
     }
 
     private static OffsetDateTime toOffsetDateTime(Instant instant) {

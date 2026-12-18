@@ -5,6 +5,8 @@ import java.util.List;
 
 import javax.crypto.spec.SecretKeySpec;
 
+import dev.vetogate.gateway.tenancy.TenancyProperties;
+import dev.vetogate.gateway.ui.UiProperties;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpTransportContextExtractor;
 import jakarta.servlet.DispatcherType;
@@ -13,14 +15,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -45,19 +52,37 @@ import org.springframework.web.servlet.function.ServerRequest;
  * application's own security filter chains.
  * <p>
  * Only approval UI static assets ({@code /approvals/**}, GET/HEAD), the UI configuration
- * endpoint ({@code GET /api/ui/config}), and local dev login ({@code POST /api/dev/token}) when
- * enabled do not require a token.
+ * endpoint ({@code GET /api/ui/config}), local dev login ({@code POST /api/dev/token}) when
+ * enabled, and Slack interactivity ({@code POST /api/slack/interactions}, authenticated via
+ * Slack's HMAC-SHA256 request signature) when enabled do not require a JWT token.
  * <p>
- * The JWT decoder comes from one of two sources:
+ * The MCP endpoint matcher is read from {@value #MCP_ENDPOINT_PROPERTY} (default
+ * {@value #DEFAULT_MCP_ENDPOINT}) rather than hard-coded.
+ * <p>
+ * The JWT decoder comes from one of three sources:
  * <ul>
- * <li>Production: Spring Boot's standard properties ({@code issuer-uri}, {@code jwk-set-uri},
- * {@code audiences}). {@link #agentClaimValidator} is also attached to Boot's decoder.</li>
- * <li>Local development: {@code vetogate.security.dev-hmac-secret} (HS256).</li>
+ * <li>Dedicated bean: if the application context defines a {@link JwtDecoder} named
+ * {@value #VETOGATE_JWT_DECODER_BEAN_NAME}, Vetogate's gateway chain uses it explicitly and leaves
+ * any host {@link JwtDecoder} untouched.</li>
+ * <li>Local development: when {@code vetogate.security.dev-hmac-secret} is set (and no
+ * {@value #VETOGATE_JWT_DECODER_BEAN_NAME} bean is already registered), Vetogate registers its
+ * HS256 dev decoder under that name (without {@code @Primary}).</li>
+ * <li>Production default: Spring Boot's standard properties ({@code issuer-uri},
+ * {@code jwk-set-uri}, {@code audiences}). {@link #agentClaimValidator} is also attached to Boot's
+ * decoder.</li>
  * </ul>
- * Startup fails if neither is configured.
+ * Startup fails if no decoder is available.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
+
+    /** Optional bean name for a Vetogate-dedicated {@link JwtDecoder} inside a host application. */
+    public static final String VETOGATE_JWT_DECODER_BEAN_NAME = "vetogateJwtDecoder";
+
+    /** Spring AI property configuring the modern MCP HTTP endpoint path. */
+    public static final String MCP_ENDPOINT_PROPERTY = "spring.ai.mcp.server.modern.mcp-endpoint";
+
+    static final String DEFAULT_MCP_ENDPOINT = "/mcp";
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
@@ -78,10 +103,13 @@ public class SecurityConfig {
     /**
      * Approval UI static assets and SPA routes ({@code /approvals/**}).
      * Static files contain no sensitive data; only GET/HEAD are permitted, POST etc. are denied.
+     * When OIDC sign-in is enabled, the CSP {@code connect-src} directive is extended with the
+     * configured issuer origin so the browser can fetch discovery metadata and exchange tokens.
      */
     @Bean
     @Order(1)
-    SecurityFilterChain uiSecurity(HttpSecurity http) throws Exception {
+    SecurityFilterChain uiSecurity(HttpSecurity http, UiProperties uiProperties) throws Exception {
+        String csp = uiCsp(uiProperties);
         return http
                 .securityMatcher("/approvals", "/approvals/**")
                 .authorizeHttpRequests(requests -> requests
@@ -92,12 +120,20 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .headers(headers -> headers
-                        .contentSecurityPolicy(csp -> csp.policyDirectives(UI_CSP))
+                        .contentSecurityPolicy(policy -> policy.policyDirectives(csp))
                         .referrerPolicy(referrer -> referrer
                                 .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(Customizer.withDefaults()))
                 .build();
+    }
+
+    private static String uiCsp(UiProperties uiProperties) {
+        if (!uiProperties.oidcEnabled()) {
+            return UI_CSP;
+        }
+        return UI_CSP.replace("connect-src 'self';",
+                "connect-src 'self' " + uiProperties.oidcIssuerOrigin() + ";");
     }
 
     /**
@@ -120,31 +156,67 @@ public class SecurityConfig {
                 .build();
     }
 
+    /**
+     * Slack interactivity webhook endpoint ({@code POST /api/slack/interactions}), created only
+     * when Slack integration is enabled. Authentication is performed inside the controller via
+     * Slack's HMAC-SHA256 request signature rather than a bearer JWT.
+     */
     @Bean
     @Order(3)
+    @ConditionalOnProperty(prefix = "vetogate.slack", name = "enabled", havingValue = "true")
+    SecurityFilterChain slackInteractionSecurity(HttpSecurity http) throws Exception {
+        return http
+                .securityMatchers(matchers -> matchers.requestMatchers(HttpMethod.POST, "/api/slack/interactions"))
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+                .build();
+    }
+
+    @Bean
+    @Order(4)
     SecurityFilterChain gatewaySecurity(
             HttpSecurity http,
             AgentIdentityProperties properties,
-            JsonMapper jsonMapper) throws Exception {
+            TenancyProperties tenancyProperties,
+            JsonMapper jsonMapper,
+            Environment environment,
+            BeanFactory beanFactory) throws Exception {
+        String mcpEndpoint = normalizeMcpEndpoint(
+                environment.getProperty(MCP_ENDPOINT_PROPERTY, DEFAULT_MCP_ENDPOINT));
+        String mcpSubtree = "/".equals(mcpEndpoint) ? "/**" : mcpEndpoint + "/**";
+        JwtDecoder dedicatedDecoder = resolveVetogateJwtDecoder(beanFactory);
         return http
-                // Hard-coded /mcp path matches Spring AI's default modern MCP endpoint;
-                // update if the Spring AI MCP endpoint path property is customized.
                 .securityMatcher(
-                        "/mcp", "/mcp/**",
+                        mcpEndpoint, mcpSubtree,
                         "/api/approvals", "/api/approvals/**",
                         "/api/circuits", "/api/circuits/**",
                         "/api/audit", "/api/audit/**")
-                .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY)
-                        .requestMatchers("/api/circuits", "/api/circuits/**").hasAuthority(ADMIN_AUTHORITY)
-                        .requestMatchers("/api/audit", "/api/audit/**").hasAuthority(AUDIT_AUTHORITY)
-                        .anyRequest().authenticated())
-                .oauth2ResourceServer(server -> server.jwt(jwt -> { }))
+                .authorizeHttpRequests(requests -> {
+                    requests.requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY);
+                    requests.requestMatchers("/api/circuits", "/api/circuits/**").hasAuthority(ADMIN_AUTHORITY);
+                    if (tenancyProperties.enabled()) {
+                        requests.requestMatchers("/api/audit/verify").access(AuthorizationManagers.allOf(
+                                AuthorityAuthorizationManager.hasAuthority(AUDIT_AUTHORITY),
+                                AuthorityAuthorizationManager.hasAuthority(ADMIN_AUTHORITY)));
+                    }
+                    requests.requestMatchers("/api/audit", "/api/audit/**").hasAuthority(AUDIT_AUTHORITY);
+                    requests.anyRequest().authenticated();
+                })
+                .oauth2ResourceServer(server -> server.jwt(jwt -> {
+                    if (dedicatedDecoder != null) {
+                        jwt.decoder(dedicatedDecoder);
+                    }
+                }))
                 .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, ex) -> {
                     String uri = request.getRequestURI();
                     String detail;
                     String title;
-                    if (uri.startsWith("/api/audit")) {
+                    if (tenancyProperties.enabled() && "/api/audit/verify".equals(uri)) {
+                        detail = "Audit and admin permissions (vetogate:audit and vetogate:admin) are required for this operation";
+                        title = "Forbidden";
+                    }
+                    else if (uri.startsWith("/api/audit")) {
                         detail = "Audit permission (vetogate:audit) is required for this operation";
                         title = "Forbidden";
                     }
@@ -166,7 +238,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Stateless bearer-token API: no browser cookies, CSRF protection is unnecessary.
                 .csrf(csrf -> csrf.disable())
-                .addFilterAfter(new CallerContextFilter(properties), AuthorizationFilter.class)
+                .addFilterAfter(new CallerContextFilter(properties, tenancyProperties, jsonMapper),
+                        AuthorizationFilter.class)
                 .build();
     }
 
@@ -192,9 +265,10 @@ public class SecurityConfig {
                 .orElse(McpTransportContext.EMPTY);
     }
 
-    @Bean
+    @Bean(name = VETOGATE_JWT_DECODER_BEAN_NAME)
     @ConditionalOnProperty("vetogate.security.dev-hmac-secret")
-    JwtDecoder devJwtDecoder(AgentIdentityProperties properties, OAuth2TokenValidator<Jwt> agentClaimValidator) {
+    @ConditionalOnMissingBean(name = VETOGATE_JWT_DECODER_BEAN_NAME)
+    JwtDecoder vetogateJwtDecoder(AgentIdentityProperties properties, OAuth2TokenValidator<Jwt> agentClaimValidator) {
         byte[] secret = properties.devHmacSecret().getBytes(StandardCharsets.UTF_8);
         if (secret.length < MIN_DEV_SECRET_BYTES) {
             throw new IllegalStateException("vetogate.security.dev-hmac-secret must be at least "
@@ -210,5 +284,27 @@ public class SecurityConfig {
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefault(), audience, agentClaimValidator));
         return decoder;
+    }
+
+    static String normalizeMcpEndpoint(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_MCP_ENDPOINT;
+        }
+        String normalized = raw.trim();
+        if (!normalized.startsWith("/")) {
+            normalized = "/" + normalized;
+        }
+        while (normalized.length() > 1 && normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
+    private static JwtDecoder resolveVetogateJwtDecoder(BeanFactory beanFactory) {
+        if (beanFactory.containsBean(VETOGATE_JWT_DECODER_BEAN_NAME)
+                && beanFactory.isTypeMatch(VETOGATE_JWT_DECODER_BEAN_NAME, JwtDecoder.class)) {
+            return beanFactory.getBean(VETOGATE_JWT_DECODER_BEAN_NAME, JwtDecoder.class);
+        }
+        return null;
     }
 }

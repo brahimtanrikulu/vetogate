@@ -1,0 +1,22 @@
+{
+  "input": {
+    "caller": {
+      "agent_id": "demo-agent",
+      "on_behalf_of": "ayse",
+      "session_id": "sess-01950b42",
+      "correlation_id": "corr-7f3a9c12"
+    },
+    "tool": "payments.refund_payment",
+    "arguments": {
+      "accountId": "ACC-1",
+      "amount": 1500
+    },
+    "annotations": {
+      "read_only": null,
+      "destructive": true,
+      "idempotent": false,
+      "open_world": null
+    },
+    "pin_floor": "LOW"
+  }
+}

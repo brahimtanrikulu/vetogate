@@ -49,6 +49,9 @@
             <span class="user-pill__dot" aria-hidden="true"></span>
             <span class="user-pill__name">{{ auth.subject() }}</span>
           </span>
+          @if (auth.tenant(); as tenant) {
+            <span class="tenant-pill" title="Tenant">{{ tenant }}</span>
+          }
           <button type="button" class="btn btn--ghost topbar__logout" (click)="onLogout()">
             Sign out
           </button>

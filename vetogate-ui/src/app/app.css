@@ -132,6 +132,22 @@
   white-space: nowrap;
 }
 
+.tenant-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-blue-tint);
+  border: 1px solid var(--color-blue-border);
+  color: var(--color-blue);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .topbar__logout {
   padding-inline: 0.95rem;
   font-size: 0.875rem;

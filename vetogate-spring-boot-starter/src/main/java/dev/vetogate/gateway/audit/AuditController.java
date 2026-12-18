@@ -10,10 +10,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import dev.vetogate.gateway.security.CallerContext;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -61,7 +63,8 @@ public class AuditController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required = false) Long beforeSeq,
-            @RequestParam(required = false) Integer limit) {
+            @RequestParam(required = false) Integer limit,
+            @RequestAttribute(name = CallerContext.KEY, required = false) CallerContext caller) {
         String normalizedType = trimToNull(type);
         if (normalizedType != null && !AuditEventTypes.isKnown(normalizedType)) {
             throw new InvalidAuditQueryException("Unknown audit event type: " + normalizedType);
@@ -92,7 +95,8 @@ public class AuditController {
                 parsedFrom,
                 parsedTo,
                 beforeSeq,
-                resolvedLimit);
+                resolvedLimit,
+                caller == null ? null : caller.tenantId());
         return repository.search(query);
     }
 
