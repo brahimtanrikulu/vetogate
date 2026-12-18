@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * Used by both direct ({@code LOW}/{@code MEDIUM}) calls and human-approved ({@code HIGH})
  * executions; the correlation ID is always propagated to the upstream from the executing
- * {@link CallerContext}.
+ * {@link CallerContext}, and the trace context (when tracing export is on) goes in the request
+ * {@code _meta} for every transport.
  */
 @Component
 public class UpstreamInvoker {
@@ -81,7 +82,7 @@ public class UpstreamInvoker {
                     if (request.requestState() != null) {
                         call = call.requestState(request.requestState());
                     }
-                    return call.callOnce();
+                    return withTraceMeta(call).callOnce();
                 });
                 recordOutcome(observation, outcome);
                 return outcome;
@@ -134,9 +135,8 @@ public class UpstreamInvoker {
             Map<String, Object> safeArgs = arguments == null ? Map.of() : arguments;
             long startNanos = System.nanoTime();
             try {
-                McpSchema.CallToolOutcome outcome = upstreams.asCaller(caller, () -> client.tool(upstreamTool)
-                        .arguments(safeArgs)
-                        .callOnce());
+                McpSchema.CallToolOutcome outcome = upstreams.asCaller(caller, () ->
+                        withTraceMeta(client.tool(upstreamTool).arguments(safeArgs)).callOnce());
                 recordOutcome(observation, outcome);
                 return outcome;
             }
@@ -149,6 +149,16 @@ public class UpstreamInvoker {
                 recordElapsed(caller, startNanos);
             }
         });
+    }
+
+    /**
+     * Adds the gateway's own trace context to the upstream request {@code _meta}. The agent's
+     * {@code _meta} is never forwarded: the upstream sees the gateway span as its parent, and
+     * baggage or other keys from the agent do not pass through.
+     */
+    private McpSyncClient.ToolSpec withTraceMeta(McpSyncClient.ToolSpec call) {
+        Map<String, Object> traceMeta = upstreams.traceMeta();
+        return traceMeta.isEmpty() ? call : call.meta(traceMeta);
     }
 
     private static void recordOutcome(Observation observation, McpSchema.CallToolOutcome outcome) {

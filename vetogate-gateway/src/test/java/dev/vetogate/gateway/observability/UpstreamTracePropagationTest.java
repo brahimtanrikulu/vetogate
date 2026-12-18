@@ -27,8 +27,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Verifies that the trace started by the agent reaches the HTTP upstream: the upstream receives a
- * W3C {@code traceparent} with the agent's trace ID and a new parent span ID.
+ * Verifies that the trace started by the agent reaches the upstreams: the HTTP upstream receives a
+ * W3C {@code traceparent} header, and the stdio upstream receives {@code traceparent} in the
+ * request {@code _meta}, both with the agent's trace ID and a new parent span ID.
  * <p>
  * Spring Boot only sets up trace propagation when tracing export is on (the {@code otel} profile);
  * {@link AutoConfigureTracing} turns it on for this test.
@@ -58,6 +59,12 @@ class UpstreamTracePropagationTest {
     static void upstreams(DynamicPropertyRegistry registry) {
         payments = TestUpstreams.startPayments();
         registry.add("vetogate.upstreams.payments.url", () -> TestUpstreams.url(payments));
+        registry.add("vetogate.upstreams.db.command", TestUpstreams::javaCommand);
+        List<String> args = TestUpstreams.fakeDbStdioArgs();
+        for (int i = 0; i < args.size(); i++) {
+            String arg = args.get(i);
+            registry.add("vetogate.upstreams.db.args[" + i + "]", () -> arg);
+        }
     }
 
     @AfterAll
@@ -84,6 +91,17 @@ class UpstreamTracePropagationTest {
         String[] parts = traceParent.split("-");
         assertThat(parts[1]).isEqualTo(AGENT_TRACE_ID);
         assertThat(parts[2]).isNotEqualTo(AGENT_SPAN_ID);
+    }
+
+    @Test
+    void stdioUpstreamReceivesTheTraceInMeta() {
+        McpSchema.CallToolResult result = agent().tool("db.trace_context").arguments(Map.of()).call();
+        assertThat(result.isError()).isNotEqualTo(Boolean.TRUE);
+
+        String text = ((McpSchema.TextContent) result.content().getFirst()).text();
+        assertThat(text).containsPattern("traceparent=00-" + AGENT_TRACE_ID + "-[0-9a-f]{16}-0[01];");
+        assertThat(text).doesNotContain("traceparent=00-" + AGENT_TRACE_ID + "-" + AGENT_SPAN_ID);
+        assertThat(text).contains("baggage=null").doesNotContain("secret-value");
     }
 
     @Test

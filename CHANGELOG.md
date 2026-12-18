@@ -33,7 +33,8 @@
 - Package cycles inside the starter are removed; ArchUnit now enforces it.
 - OTLP metrics export is off unless the `otel` profile is active.
 - Trace context (`traceparent`, `tracestate`, B3; never baggage) is passed on to HTTP upstreams
-  when tracing export is on, so upstream spans join the agent's trace.
+  when tracing export is on, so upstream spans join the agent's trace. The W3C keys also go in
+  the request `_meta` (MCP 2026-07-28, SEP-414), so stdio upstreams join the trace too.
 - Approval screen: an expired SSO session is renewed once with `prompt=none`; "Sign out" also ends
   the IdP session (RP-initiated logout). The demo IdP allows the post-logout redirect and answers
   `login_required` to silent requests.
