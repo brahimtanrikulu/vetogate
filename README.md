@@ -64,6 +64,7 @@ Cursor, a Python agent) is used, that protection disappears. Vetogate sits
 | ⚡ | Budget and rate limit (session/agent/user), loop breaker, reject when Redis is down | ✅ Phase 4 |
 | 📜 | Hash-chained audit log, `verify` API, independent CLI verifier, checkpoints, audit screen | ✅ Phase 5 |
 | 🎬 | One-command demo with `docker compose up`, prompt-injection scenario, ArchUnit rules, CI | ✅ Phase 6 |
+| 🧩 | Embeddable Spring Boot starter: add one dependency to an existing service | ✅ Phase 7 |
 
 Detailed plan: [docs/ROADMAP.md](docs/ROADMAP.md)
 
@@ -142,6 +143,25 @@ Running the modules without Docker images (three terminals, after `./mvnw instal
 ./mvnw -pl vetogate-demo-agent spring-boot:run
 ```
 
+### Embed it in your own Spring Boot service
+
+```xml
+<dependency>
+    <groupId>dev.vetogate</groupId>
+    <artifactId>vetogate-spring-boot-starter</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+The starter auto-configures the whole gateway inside your application: `/mcp`, the approval,
+audit and circuit APIs and the `/approvals/` screen. Its security chains match only those paths,
+so your own endpoints and security rules stay yours. It runs its own migrations (history table
+`vetogate_schema_history`) and ships its defaults at the lowest precedence. You still set a policy
+location, the request-state secret, token verification, PostgreSQL and Redis. A complete example
+is [vetogate-sample-embedded](vetogate-sample-embedded/README.md); the design is in
+[ADR-007](docs/adr/ADR-007-embeddable-starter.md). Not published to Maven Central yet: build it
+with `./mvnw install`.
+
 The `dev` and `demo` profiles use publicly known fixed keys and are for local use only.
 In production the gateway will not start without the following:
 
@@ -216,7 +236,7 @@ vetogate:
 ## Project structure
 
 ```
-vetogate-gateway/          Gateway (the actual product)
+vetogate-spring-boot-starter/  All gateway code, auto-configured (the actual product)
   catalog/                 Single call point, unified catalog, schema pinning
   policy/                  YAML policy loader and decision engine
   approval/                Approval state machine, REST API, webhook (Postgres)
@@ -226,6 +246,8 @@ vetogate-gateway/          Gateway (the actual product)
   security/                JWT validation, agent/user/session identity
   upstream/                HTTP and stdio connections to the backing MCP servers
   web/                     Correlation ID
+vetogate-gateway/          Standalone gateway application built on the starter
+vetogate-sample-embedded/  A separate order service that embeds the starter
 vetogate-ui/               Approval and audit screens (Angular 22), embedded in the gateway jar
 vetogate-audit-cli/        Independent audit chain verifier (no Spring, no gateway code)
 vetogate-fake-payments/    Fake payments MCP server (HTTP)
@@ -239,7 +261,7 @@ docs/
   RESEARCH.md              Market and technical research
   adr/                     Architecture decision records
   phase-0/                 Name check, versions, first spike result
-  phase-1/ … phase-6/      Phase results and known gaps
+  phase-1/ … phase-7/      Phase results and known gaps
   img/demo.gif             Demo animation
 ```
 
@@ -247,6 +269,7 @@ docs/
 
 🚧 **Early development.** Phases 0–6 are done: authenticated unified catalog, YAML policy,
 schema pinning, durable human approval with a review screen, budgets and loop breaker, a
-hash-chained audit log with an independent verifier, and a one-command demo with an end-to-end
-prompt-injection scenario. Next: Phase 7 (release, embeddable Spring Boot starter).
+hash-chained audit log with an independent verifier, a one-command demo with an end-to-end
+prompt-injection scenario, and an embeddable Spring Boot starter. Release notes:
+[CHANGELOG.md](CHANGELOG.md); the first release is prepared but not published.
 Not yet suitable for production use.

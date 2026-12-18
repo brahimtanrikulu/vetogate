@@ -1,3 +1,7 @@
+# Standalone gateway application settings.
+# Default Vetogate and MCP server settings come from the starter's vetogate-defaults.yml
+# (loaded at lowest precedence, so anything set here or in a profile overrides them).
+
 server:
   port: 8080
 
@@ -24,11 +28,6 @@ spring:
   ai:
     mcp:
       server:
-        name: vetogate
-        version: 0.1.0
-        protocol: MODERN
-        # Upstream tools are published exclusively through GatewayToolRepository.
-        tool-callback-converter: false
         modern:
           # Required, at least 32 bytes. Startup fails if blank (RequiredSettings).
           request-state-secret: ${VETOGATE_REQUEST_STATE_SECRET:}
@@ -40,48 +39,6 @@ logging:
     correlation: "[%X{correlation_id:-}] "
 
 vetogate:
-  catalog:
-    ttl: 30s
   policy:
     # Required (classpath:... or file:...). Startup fails if blank.
     location: ${VETOGATE_POLICY_LOCATION:}
-    on-pin-change: block
-  approval:
-    ttl: 15m
-    sync-wait: 30s
-    expiry-check: 30s
-    ui-base-url: http://localhost:8080/approvals
-    webhook-url:
-    webhook-secret:
-  budget:
-    enabled: true
-    on-redis-failure: deny
-    window: 1h
-    limits:
-      session:
-        calls: 100
-        duration: 0
-        tokens: 0
-      agent:
-        calls: 1000
-        duration: 0
-        tokens: 0
-      user:
-        calls: 500
-        duration: 0
-        tokens: 0
-    loop:
-      window: 60s
-      threshold: 5
-      cooldown: 5m
-  security:
-    dev-login: false
-  audit:
-    on-failure: deny
-    checkpoint:
-      interval: 1h
-      file:
-      secret:
-  # Upstreams: each uses either 'url' (HTTP) or 'command' + 'args' (stdio).
-  # See application-dev.yml for an example.
-  upstreams: {}

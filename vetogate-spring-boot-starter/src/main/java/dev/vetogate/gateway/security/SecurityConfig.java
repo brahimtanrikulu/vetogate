@@ -40,7 +40,9 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import org.springframework.web.servlet.function.ServerRequest;
 
 /**
- * Agent identity enforcement: every request must carry a valid JWT (deny-by-default).
+ * Agent identity enforcement for Vetogate's endpoints: every protected Vetogate URL must carry a
+ * valid JWT (deny-by-default), while paths outside Vetogate's matchers are left to the host
+ * application's own security filter chains.
  * <p>
  * Only approval UI static assets ({@code /approvals/**}, GET/HEAD), the UI configuration
  * endpoint ({@code GET /api/ui/config}), and local dev login ({@code POST /api/dev/token}) when
@@ -125,6 +127,13 @@ public class SecurityConfig {
             AgentIdentityProperties properties,
             JsonMapper jsonMapper) throws Exception {
         return http
+                // Hard-coded /mcp path matches Spring AI's default modern MCP endpoint;
+                // update if the Spring AI MCP endpoint path property is customized.
+                .securityMatcher(
+                        "/mcp", "/mcp/**",
+                        "/api/approvals", "/api/approvals/**",
+                        "/api/circuits", "/api/circuits/**",
+                        "/api/audit", "/api/audit/**")
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/approvals", "/api/approvals/**").hasAuthority(APPROVE_AUTHORITY)
                         .requestMatchers("/api/circuits", "/api/circuits/**").hasAuthority(ADMIN_AUTHORITY)

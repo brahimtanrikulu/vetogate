@@ -207,7 +207,7 @@ flowchart LR
     F4["✅ Phase 4<br/>Budget +<br/>loop breaker"]
     F5["✅ Phase 5<br/>📜 Audit chain"]
     F6["✅ Phase 6<br/>Demo + tests"]
-    F7["Phase 7<br/>Release"]
+    F7["🚧 Phase 7<br/>Starter + release"]
 
     F0 --> F1 --> F2 --> F3 --> F4 --> F5 --> F6 --> F7
 
@@ -215,7 +215,7 @@ flowchart LR
     classDef now fill:#FFF4E5,stroke:#FF9F0A,stroke-width:3px,color:#3D2200
     classDef next fill:#F2F2F7,stroke:#AEAEB2,stroke-width:1px,color:#3A3A3C
     class F0,F1,F2,F3,F4,F5,F6 done
-    class F7 next
+    class F7 now
 ```
 
 **The chain that runs right now** (Phase 1, proven by tests and the demo agent):
@@ -252,7 +252,7 @@ Every call appears as a single line in the gateway log:
 
 ```mermaid
 flowchart TB
-    subgraph GW["📦 vetogate-gateway"]
+    subgraph GW["📦 vetogate-spring-boot-starter<br/><i>runs in vetogate-gateway or in your own service</i>"]
         direction TB
         CF["CorrelationIdFilter<br/><i>correlation ID on every request</i>"]
         SEC["SecurityConfig + CallerContextFilter<br/><i>JWT → agent, user, session</i>"]
@@ -279,14 +279,16 @@ flowchart TB
     C -- "stdio" --> DB
 
     AP["ApprovalService<br/><i>PENDING → approval → single execution</i>"]
-    PG[("🐘 Postgres<br/>approvals")]
+    BS["BudgetService<br/><i>budgets + loop breaker</i>"]
+    AL["AuditLog<br/><i>hash-chained records</i>"]
+    PG[("🐘 Postgres<br/>approvals · audit_events")]
+    RD[("⚡ Redis<br/>counters · circuits")]
+    R --> BS --> RD
     R --> AP --> PG
-    FUT["🔜 To be added here:<br/>Budget · Audit"] -.-> R
+    R --> AL --> PG
 
     classDef mod fill:#E8F1FF,stroke:#0A84FF,stroke-width:2px,color:#0B2545
-    classDef fut fill:#FFF4E5,stroke:#FF9F0A,stroke-width:2px,stroke-dasharray:5 5,color:#3D2200
-    class CF,SEC,R,PE,K,C,T,DB,AG,AP,PG mod
-    class FUT fut
+    class CF,SEC,R,PE,K,C,T,DB,AG,AP,BS,AL,PG,RD mod
 ```
 
 | Technology | Purpose |

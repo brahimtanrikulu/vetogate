@@ -1,0 +1,28 @@
+# Sample policy for the embedded Vetogate gateway.
+# Rules are evaluated top to bottom; unmatched tools are denied by default.
+version: "2026-12-18.sample"
+rules:
+  - id: read-balance
+    description: "Read-only account balance lookup"
+    tools:
+      - "payments.get_balance"
+    effect: allow
+    risk: LOW
+
+  - id: high-value-refund
+    description: "Refunds over 1000 require human approval"
+    tools:
+      - "payments.refund_payment"
+    when:
+      - arg: amount
+        op: gt
+        value: 1000
+    effect: allow
+    risk: HIGH
+
+  - id: standard-refund
+    description: "Refunds up to 1000 are allowed as medium risk"
+    tools:
+      - "payments.refund_payment"
+    effect: allow
+    risk: MEDIUM
