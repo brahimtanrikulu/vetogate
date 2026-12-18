@@ -3,6 +3,7 @@ package dev.vetogate.fakedb;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.ai.mcp.annotation.McpMeta;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
@@ -10,6 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * Fake customer tools. Records are kept in memory and fabricated.
  * {@code delete_customer} is the tool the gateway must block in the demo scenario.
+ * {@code trace_context} reports the W3C trace context received in the request {@code _meta}, for
+ * tracing demos and tests; the demo policy does not expose it.
  */
 @Component
 public class CustomerTools {
@@ -43,6 +46,15 @@ public class CustomerTools {
     public String readTicket(@McpToolParam(description = "Ticket ID, e.g. T-1001") String ticketId) {
         String ticket = ticketId == null ? null : tickets.get(ticketId);
         return ticket == null ? "Ticket not found: " + ticketId : ticket;
+    }
+
+    @McpTool(name = "trace_context",
+            description = "Returns the W3C trace context (traceparent, tracestate) received in the request _meta.")
+    public String traceContext(McpMeta meta) {
+        Object traceParent = meta == null ? null : meta.get("traceparent");
+        Object traceState = meta == null ? null : meta.get("tracestate");
+        Object baggage = meta == null ? null : meta.get("baggage");
+        return "traceparent=" + traceParent + "; tracestate=" + traceState + "; baggage=" + baggage;
     }
 
     @McpTool(name = "delete_customer", description = "Permanently deletes a customer record.")

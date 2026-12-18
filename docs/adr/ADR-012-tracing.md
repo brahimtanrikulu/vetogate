@@ -50,7 +50,13 @@ with a marker value passed as an argument.
   transport is not instrumented, so the gateway reads the headers of the `vetogate.upstream.call`
   span on the calling thread and adds them to the upstream request. Only `traceparent`,
   `tracestate` and B3 headers are sent; baggage is left out because the agent can set it.
-  stdio upstreams get nothing.
+- **Trace context also goes in the request `_meta`** (added 19 December 2026), for every
+  transport, so stdio upstreams can join the trace. MCP 2026-07-28 reserves the `_meta` keys
+  `traceparent`, `tracestate` and `baggage` for OpenTelemetry (SEP-414); the gateway sets only the
+  first two, from its own upstream-call span. The agent's `_meta` is not forwarded.
+- An incoming trace is continued only from HTTP headers. A `traceparent` the agent puts in
+  `_meta` instead is not used as the parent: the gateway's server span is created by the HTTP
+  layer before the MCP request is read.
 - Spring Boot sets up propagation only when tracing export is on. With the default
   `management.tracing.export.enabled=false` the gateway neither continues an incoming trace nor
   passes one on; the `otel` profile turns both on. The starter's dependency on

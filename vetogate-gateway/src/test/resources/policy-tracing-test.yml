@@ -24,3 +24,10 @@ rules:
       - "payments.refund_payment"
     effect: allow
     risk: MEDIUM
+
+  - id: read-trace-context
+    description: "Allow the stdio trace context probe"
+    tools:
+      - "db.trace_context"
+    effect: allow
+    risk: LOW

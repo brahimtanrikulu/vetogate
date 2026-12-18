@@ -117,6 +117,14 @@ public class UpstreamClients implements DisposableBean {
         return transport;
     }
 
+    /**
+     * Returns the W3C trace context of the current span as MCP {@code _meta} entries, so stdio
+     * upstreams (which get no HTTP headers) can join the trace too. Empty when tracing is off.
+     */
+    public Map<String, Object> traceMeta() {
+        return traceHeaders.mcpMeta();
+    }
+
     // Runs on the calling thread, inside the upstream call's span, so the trace headers are read here.
     private McpTransportContext currentContext() {
         if (!CALLER.isBound()) {
