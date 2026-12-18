@@ -332,6 +332,9 @@ class ApprovalFlowTest {
         @LocalServerPort
         int syncPort;
 
+        @Autowired
+        org.springframework.jdbc.core.JdbcTemplate syncJdbc;
+
         @Test
         void approvalWithinSyncWaitReturnsActualResultOnFirstCall() throws Exception {
             // Warm up this context (new Spring context, upstream connections, catalog) so the timed
@@ -371,7 +374,14 @@ class ApprovalFlowTest {
                     });
             }
             catch (org.awaitility.core.ConditionTimeoutException e) {
-                throw new AssertionError("Pending approval for ACC-SYNC not listed; last list response: " + lastList[0], e);
+                String callState = callFuture.isDone()
+                        ? "done: " + callFuture.handle((r, t) -> t != null ? t.toString() : text(r)).join()
+                        : "still running";
+                List<Map<String, Object>> rows = syncJdbc.queryForList(
+                        "select id, status, tenant_id, created_at from approvals where arguments->>'accountId' = 'ACC-SYNC'");
+                throw new AssertionError("Pending approval for ACC-SYNC not listed; syncPort=" + syncPort
+                        + " gatewayPort=" + gatewayPort + " call=" + callState + " rows=" + rows
+                        + " last list response: " + lastList[0], e);
             }
 
             HttpResponse<String> approveResponse = post(syncPort, "/api/approvals/" + foundId[0] + "/approve",
