@@ -91,7 +91,7 @@ Planned scope:
 ## Phase 2 — Policy engine and risk classification ✅ (17 December 2026)
 
 Result: YAML policy (deny-by-default, first match wins), risk levels, SSRF allowlist,
-schema pinning. Gemini 4 Neon wrote the code, Claude reviewed it. 124 tests passed. Details:
+schema pinning. 124 tests passed. Details:
 [phase-2/result.md](phase-2/result.md).
 
 Planned scope:
@@ -117,7 +117,7 @@ Planned scope:
 ## Phase 3 — Human approval (HITL) flow — the heart of the project ✅
 
 **3a ✅ (17 December 2026):** Postgres state machine, `gateway.check_approval`, approval REST
-API, webhook. All four "done" criteria are proven by tests. Gemini 4 Neon wrote the code.
+API, webhook. All four "done" criteria are proven by tests.
 Details: [phase-3/result-3a.md](phase-3/result-3a.md).
 **3b ✅ (18 December 2026):** Angular 22 approval screen (embedded in the gateway jar, `/approvals/`),
 CSP, invisible-character warning, developer login, end-to-end approval scenario in the demo agent.

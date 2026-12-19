@@ -1,8 +1,7 @@
 # Phase 7 — Result: embeddable starter and release preparation
 
 Date: 18 December 2026. Status: **starter done; `v0.1.0` tagged; GitHub release page not created yet**.
-Gemini 4 Neon wrote the code. Claude wrote ADR-007, the task briefs and the docs, moved the files,
-built, tested and reviewed the work. Testing found three defects, all fixed through feedback:
+Testing found three defects, all fixed:
 - once Vetogate's chains matched only Vetogate's paths, the standalone gateway no longer protected
   any other path (`POST /api/dev/token` with dev login off returned 404 instead of 401). The
   gateway application now adds its own fail-closed fallback chain, as any host would;

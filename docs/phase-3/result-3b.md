@@ -1,8 +1,7 @@
 # Phase 3b — Result: approval screen (Angular)
 
 Date: 18 December 2026. Status: **done**. With this part, Phase 3 is closed.
-Gemini 4 Neon wrote the code; the task briefs, build, tests, review and docs were done by Claude.
-Gemini's first output had two defects, both fixed through feedback:
+Review found two defects, both fixed:
 - Invisible Unicode "tag" characters (U+E0000–E007F) and a few other invisible characters stayed hidden on screen.
 - The demo agent hit the 20-second MCP client timeout, while the gateway holds the call for 30 seconds for approval.
 

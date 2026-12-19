@@ -1,5 +1,10 @@
 # 🛡️ Vetogate
 
+[![CI](https://github.com/brahimtanrikulu/vetogate/actions/workflows/ci.yml/badge.svg)](https://github.com/brahimtanrikulu/vetogate/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Java 25](https://img.shields.io/badge/Java-25-orange.svg)
+![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F.svg)
+
 **The security gate between AI agents and company systems.**
 
 Vetogate is a gateway that sits in the middle of every tool call an AI agent makes over
@@ -316,17 +321,26 @@ docs/
 
 ## Status
 
-🚧 **Early development.** Phases 0–6 are done: authenticated unified catalog, YAML policy,
-schema pinning, durable human approval with a review screen, budgets and loop breaker, a
-hash-chained audit log with an independent verifier, a one-command demo with an end-to-end
-prompt-injection scenario, and an embeddable Spring Boot starter. First version: tag `v0.1.0`.
-Version 0.2.0 (tag `v0.2.0`) adds the post-MVP list: OIDC sign-in with silent renewal and IdP
-logout, Slack approval, PII masking, OPA adapter, tracing (also through `_meta`), Helm chart
-(tested on local kind) and multi-tenant mode, plus hardening (stuck executions, atomic budget
-scopes on Redis Cluster, sliding window, dedicated JWT decoder, configurable MCP path, no package
-cycles). Release notes in [CHANGELOG.md](CHANGELOG.md); details in
-[docs/phase-8/result.md](docs/phase-8/result.md).
-Version 0.3.0 (tag `v0.3.0`) makes the approval screen readable for non-developers, adds
-company or demo sign-in with an account menu and simpler audit log filters.
-Version 0.3.1 merges the two demo MCP servers into one `vetogate-demo-tools` module.
-Not yet suitable for production use.
+🚧 **Early stage, not yet used in production.** The current version is `0.3.1`.
+
+- `v0.1.0`: authenticated unified catalog, YAML policy, schema pinning, durable human approval
+  with a review screen, budgets and loop breaker, a hash-chained audit log with an independent
+  verifier, a one-command demo with an end-to-end prompt-injection scenario, and an embeddable
+  Spring Boot starter.
+- `v0.2.0`: OIDC sign-in with silent renewal and IdP logout, Slack approval, PII masking, OPA
+  adapter, tracing (also through `_meta`), Helm chart (tested on local kind) and multi-tenant
+  mode, plus hardening ([docs/phase-8/result.md](docs/phase-8/result.md)).
+- `v0.3.0`: an approval screen non-developers can read, company or demo sign-in with an account
+  menu, and simpler audit log filters.
+- `v0.3.1`: the two demo MCP servers merged into one `vetogate-demo-tools` module.
+
+Release notes: [CHANGELOG.md](CHANGELOG.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Contributing and security
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Please report
+security problems privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+Vetogate is licensed under the [Apache License, Version 2.0](LICENSE).

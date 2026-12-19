@@ -1,9 +1,7 @@
 # Phase 2 — Result
 
 Date: 17 December 2026. Status: **done.**
-Gemini 4 Neon (`agy`, `gemini-4-neon-high`) wrote the code; the task briefs, build, tests,
-review and docs were done by Claude. Gemini's first output had a single compile error
-(record constructor access), fixed through feedback.
+Review found a single compile error (record constructor access); it was fixed.
 
 ## "Done" criteria
 

@@ -1,9 +1,7 @@
 # Phase 6 — Result: demo, tests and docs
 
 Date: 18 December 2026. Status: **done**, except that CI has not run on GitHub yet (see below).
-Gemini 4 Neon wrote the code, Dockerfile, compose file and workflow. Claude wrote the task
-briefs, built, tested and reviewed the work, ran the Docker demo, recorded the GIF and wrote the
-docs. Review and test runs found three defects, all fixed through feedback:
+Review and test runs found three defects, all fixed:
 - the new `db.read_ticket` tool broke two exact catalog assertions in `GatewayFederationTest`;
 - an ArchUnit rule counted each controller's dependency on itself as a violation;
 - the Docker build failed because the Node binary that frontend-maven-plugin downloads needs
