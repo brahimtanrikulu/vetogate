@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import dev.vetogate.fakepayments.PaymentTools;
+import dev.vetogate.demotools.payments.PaymentTools;
 import dev.vetogate.gateway.common.CanonicalHash;
 import dev.vetogate.gateway.support.PostgresTestConfig;
 import dev.vetogate.gateway.support.RedisTestConfig;
@@ -62,7 +62,7 @@ class PiiMaskingIntegrationTest {
         payments = TestUpstreams.startPayments();
         registry.add("vetogate.upstreams.payments.url", () -> TestUpstreams.url(payments));
         registry.add("vetogate.upstreams.db.command", TestUpstreams::javaCommand);
-        List<String> args = TestUpstreams.fakeDbStdioArgs();
+        List<String> args = TestUpstreams.customersStdioArgs();
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
             registry.add("vetogate.upstreams.db.args[" + i + "]", () -> arg);
@@ -164,7 +164,7 @@ class PiiMaskingIntegrationTest {
                 .contains("Refund processed: " + maskedEmail)
                 .doesNotContain(rawEmail);
 
-        // Upstream fake-payments actually received and credited the raw email account.
+        // Upstream demo-payments actually received and credited the raw email account.
         PaymentTools paymentTools = payments.getBean(PaymentTools.class);
         assertThat(paymentTools.getBalance(rawEmail)).contains(rawEmail + " balance: 5000.0");
         assertThat(paymentTools.getBalance(maskedEmail)).contains("Account not found");

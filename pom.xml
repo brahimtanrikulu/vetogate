@@ -19,8 +19,7 @@
     <description>MCP security and human-approval gateway</description>
 
     <modules>
-        <module>vetogate-fake-payments</module>
-        <module>vetogate-fake-db</module>
+        <module>vetogate-demo-tools</module>
         <module>vetogate-demo-idp</module>
         <module>vetogate-ui</module>
         <module>vetogate-audit-cli</module>

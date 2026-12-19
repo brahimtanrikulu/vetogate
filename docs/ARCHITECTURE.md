@@ -117,9 +117,9 @@ sequenceDiagram
     actor U as 👤 ayse (user)
     participant A as 🤖 demo-agent
     participant V as 🛡️ Vetogate
-    participant D as 🗄️ fake-db
+    participant D as 🗄️ demo customers
     actor O as 👤 mehmet (approver)
-    participant P as 💳 fake-payments
+    participant P as 💳 demo payments
 
     U->>A: "Handle support ticket T-1001"
     A->>V: db.read_ticket(T-1001)
@@ -226,8 +226,8 @@ flowchart LR
     A["🤖 Agent<br/>JWT: agent + user"]
     X["🚫 Request without a token"]
     G{{"🛡️ Vetogate<br/>identity → session → catalog"}}
-    P["💳 fake-payments<br/>get_balance<br/>refund_payment"]
-    D["🗄️ fake-db<br/>read_customer<br/>read_ticket<br/>delete_customer"]
+    P["💳 demo payments<br/>get_balance<br/>refund_payment"]
+    D["🗄️ demo customers<br/>read_customer<br/>read_ticket<br/>delete_customer"]
 
     A -- "MCP 2026-07-28<br/>+ Bearer token" --> G
     X -. "401" .-> G
@@ -266,10 +266,8 @@ flowchart TB
         R --> K --> C
         R --> C
     end
-    subgraph FP["📦 vetogate-fake-payments"]
+    subgraph DT["📦 vetogate-demo-tools"]
         T["PaymentTools"]
-    end
-    subgraph FD["📦 vetogate-fake-db"]
         DB["CustomerTools"]
     end
     subgraph DA["📦 vetogate-demo-agent"]

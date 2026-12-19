@@ -60,7 +60,7 @@ class UpstreamTracePropagationTest {
         payments = TestUpstreams.startPayments();
         registry.add("vetogate.upstreams.payments.url", () -> TestUpstreams.url(payments));
         registry.add("vetogate.upstreams.db.command", TestUpstreams::javaCommand);
-        List<String> args = TestUpstreams.fakeDbStdioArgs();
+        List<String> args = TestUpstreams.customersStdioArgs();
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
             registry.add("vetogate.upstreams.db.args[" + i + "]", () -> arg);

@@ -1,15 +1,15 @@
 package dev.vetogate.sample.orders.support;
 
-import dev.vetogate.fakepayments.FakePaymentsApplication;
+import dev.vetogate.demotools.payments.PaymentServerApplication;
 
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/** Starts the fake payments MCP server in-process on a random port for integration tests. */
+/** Starts the demo payments MCP server in-process on a random port for integration tests. */
 public final class TestUpstreams {
 
     /**
-     * Fake payments does not require authentication or a database. Because the host and starter
+     * Demo payments does not require authentication or a database. Because the host and starter
      * bring security, OAuth2 resource server, JDBC, and Flyway onto the test classpath, those
      * auto-configurations are excluded and Vetogate itself is disabled.
      */
@@ -27,8 +27,8 @@ public final class TestUpstreams {
     }
 
     public static ConfigurableApplicationContext startPayments() {
-        return new SpringApplicationBuilder(FakePaymentsApplication.class)
-                .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
+        return new SpringApplicationBuilder(PaymentServerApplication.class)
+                .properties("spring.config.name=" + PaymentServerApplication.CONFIG_NAME)
                 .run("--server.port=0", "--vetogate.enabled=false", "--spring.docker.compose.enabled=false",
                         EXCLUDED_AUTO_CONFIGS);
     }

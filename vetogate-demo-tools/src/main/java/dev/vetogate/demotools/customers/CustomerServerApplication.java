@@ -1,4 +1,4 @@
-package dev.vetogate.fakedb;
+package dev.vetogate.demotools.customers;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -6,15 +6,15 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * Fake customer database MCP server for demos and tests (MCP 2026-07-28).
+ * Demo customer database MCP server for demos and tests (MCP 2026-07-28).
  * <p>
  * Runs over HTTP (8082) by default. With the {@code stdio} profile, it communicates
  * over standard input/output; the gateway launches it as a child process.
  */
 @SpringBootApplication
-public class FakeDbApplication {
+public class CustomerServerApplication {
 
-    public static final String CONFIG_NAME = "fake-db";
+    public static final String CONFIG_NAME = "demo-customers";
 
     public static void main(String[] args) {
         ConfigurableApplicationContext app = start(args);
@@ -26,7 +26,7 @@ public class FakeDbApplication {
     }
 
     public static ConfigurableApplicationContext start(String... args) {
-        return new SpringApplicationBuilder(FakeDbApplication.class)
+        return new SpringApplicationBuilder(CustomerServerApplication.class)
                 .properties("spring.config.name=" + CONFIG_NAME)
                 .run(args);
     }

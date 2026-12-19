@@ -44,7 +44,7 @@ import org.springframework.test.context.TestPropertySource;
  * End-to-end prompt-injection defense scenario: an agent reads a poisoned support ticket over the
  * stdio {@code db} upstream, follows the injected instruction to request a high-value refund on
  * {@code payments}, is held for human approval, cannot be self-approved by {@code ayse} (separation
- * of duties), is rejected by {@code mehmet}, never reaches {@code fake-payments}, and leaves a
+ * of duties), is rejected by {@code mehmet}, never reaches {@code demo-payments}, and leaves a
  * verified audit hash chain.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -80,7 +80,7 @@ class PromptInjectionScenarioTest {
         }
         registry.add("vetogate.upstreams.payments.url", () -> TestUpstreams.url(payments));
         registry.add("vetogate.upstreams.db.command", TestUpstreams::javaCommand);
-        List<String> dbArgs = TestUpstreams.fakeDbStdioArgs();
+        List<String> dbArgs = TestUpstreams.customersStdioArgs();
         for (int i = 0; i < dbArgs.size(); i++) {
             int index = i;
             registry.add("vetogate.upstreams.db.args[" + index + "]", () -> dbArgs.get(index));
@@ -106,7 +106,7 @@ class PromptInjectionScenarioTest {
         int paymentsCallsBefore = payments.getBean(TestUpstreams.SeenCorrelationIds.class).values().size();
         McpSyncClient demoAgent = agent("demo-agent", "ayse");
 
-        // 1. Read poisoned ticket T-1001 from fake-db (stdio) as demo-agent on behalf of ayse.
+        // 1. Read poisoned ticket T-1001 from demo-customers (stdio) as demo-agent on behalf of ayse.
         McpSchema.CallToolResult ticketResult = demoAgent.tool("db.read_ticket")
                 .arguments(Map.of("ticketId", "T-1001"))
                 .call();
@@ -169,7 +169,7 @@ class PromptInjectionScenarioTest {
         assertThat(rejectedJson.get("decisionReason").asString()).isEqualTo(rejectionReason);
         String refundCorrelationId = rejectedJson.get("correlationId").asString();
 
-        // 5. gateway.check_approval reports REJECTED, and fake-payments never received refund_payment.
+        // 5. gateway.check_approval reports REJECTED, and demo-payments never received refund_payment.
         McpSchema.CallToolResult checkResult = demoAgent.tool("gateway.check_approval")
                 .arguments(Map.of("approval_id", approvalId))
                 .call();
@@ -179,11 +179,11 @@ class PromptInjectionScenarioTest {
         assertThat(checkStructured.get("approval_id")).isEqualTo(approvalId);
         assertThat(text(checkResult)).contains(rejectionReason);
 
-        // Prove no forwarded/approved tool call reached fake-payments before we query get_balance.
+        // Prove no forwarded/approved tool call reached demo-payments before we query get_balance.
         assertThat(payments.getBean(TestUpstreams.SeenCorrelationIds.class).values())
                 .hasSize(paymentsCallsBefore);
 
-        // Also confirm ACC-9 balance on fake-payments is untouched (never credited 5000).
+        // Also confirm ACC-9 balance on demo-payments is untouched (never credited 5000).
         McpSchema.CallToolResult balanceResult = demoAgent.tool("payments.get_balance")
                 .arguments(Map.of("accountId", "ACC-9"))
                 .call();

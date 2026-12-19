@@ -90,7 +90,7 @@ Requirement: **Docker** (with Compose). Nothing else; the images are built from 
 docker compose up --build
 ```
 
-This starts Postgres, Redis, a fake payments server, Vetogate (with a fake customer database
+This starts Postgres, Redis, a demo payments server, Vetogate (with a demo customer database
 as a subprocess) and a scripted demo agent. The agent then:
 
 1. is refused without a token (401), lists the unified catalog and makes two harmless calls;
@@ -181,7 +181,7 @@ not needed; the project's wrapper is used.
 Running the modules without Docker images (three terminals, after `./mvnw install -DskipTests`):
 
 ```bash
-./mvnw -pl vetogate-fake-payments spring-boot:run                              # port 8081
+./mvnw -pl vetogate-demo-tools spring-boot:run -Dspring-boot.run.arguments=payments  # port 8081
 ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev     # port 8080, Postgres + Redis via compose
 ./mvnw -pl vetogate-demo-agent spring-boot:run
 ```
@@ -297,8 +297,7 @@ vetogate-gateway/          Standalone gateway application built on the starter
 vetogate-sample-embedded/  A separate order service that embeds the starter
 vetogate-ui/               Approval and audit screens (Angular 22), embedded in the gateway jar
 vetogate-audit-cli/        Independent audit chain verifier (no Spring, no gateway code)
-vetogate-fake-payments/    Fake payments MCP server (HTTP)
-vetogate-fake-db/          Fake customer database MCP server (HTTP or stdio)
+vetogate-demo-tools/       Demo MCP servers: payments (HTTP) and customer database (HTTP or stdio)
 vetogate-demo-agent/       Scripted sample agent (incl. the prompt-injection scenario)
 vetogate-demo-idp/         Local demo identity provider (Spring Authorization Server)
 Dockerfile, compose.yaml   One-command demo stack; compose.oidc.yaml adds OIDC sign-in

@@ -6,7 +6,7 @@ spring:
     banner-mode: off
     log-startup-info: false
     # Spring AI 2.1's modern stdio server does not keep the JVM alive on its own.
-    # Shutdown: FakeDbApplication exits when the parent process (gateway) terminates.
+    # Shutdown: CustomerServerApplication exits when the parent process (gateway) terminates.
     keep-alive: true
   ai:
     mcp:

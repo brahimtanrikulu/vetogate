@@ -1,4 +1,4 @@
-package dev.vetogate.fakedb;
+package dev.vetogate.demotools.customers;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,7 +9,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 /**
- * Fake customer tools. Records are kept in memory and fabricated.
+ * Demo customer tools. Records are kept in memory and fabricated.
  * {@code delete_customer} is the tool the gateway must block in the demo scenario.
  * {@code trace_context} reports the W3C trace context received in the request {@code _meta}, for
  * tracing demos and tests; the demo policy does not expose it.
