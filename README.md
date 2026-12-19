@@ -192,7 +192,7 @@ Running the modules without Docker images (three terminals, after `./mvnw instal
 <dependency>
     <groupId>dev.vetogate</groupId>
     <artifactId>vetogate-spring-boot-starter</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
 </dependency>
 ```
 
@@ -327,4 +327,6 @@ logout, Slack approval, PII masking, OPA adapter, tracing (also through `_meta`)
 scopes on Redis Cluster, sliding window, dedicated JWT decoder, configurable MCP path, no package
 cycles). Release notes in [CHANGELOG.md](CHANGELOG.md); details in
 [docs/phase-8/result.md](docs/phase-8/result.md).
+Version 0.3.0 (tag `v0.3.0`) makes the approval screen readable for non-developers, adds
+company or demo sign-in with an account menu and simpler audit log filters.
 Not yet suitable for production use.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — plain-language approvals (19 December 2026)
 
 ### Changed
 - **Plain-language approval screen.** Requests read as questions ("Refund 5,000.00 to account
