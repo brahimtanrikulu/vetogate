@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 — open-source release (19 December 2026)
+
+The repository is now public under the Apache License 2.0.
 
 ### Added
+- Container images on GitHub Container Registry for every version tag (`gateway`, `demo-payments`,
+  `demo-agent`, `demo-idp`; linux/amd64 and linux/arm64) and `compose.ghcr.yaml` to run the demo
+  without building.
+- Project page on GitHub Pages (`site/`), with search and social sharing metadata.
 - Apache License 2.0 (`LICENSE`, `NOTICE`, license and SCM data in the POM).
 - `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting), issue and pull request
   templates.
@@ -10,6 +16,8 @@
 ### Changed
 - README: badges, current status per release, contributing, security and license sections.
 - Docs describe the work without tool-authorship notes; the raw research output is removed.
+- The Docker build stage runs on the builder's own platform, so multi-platform image builds do not
+  run Maven under emulation.
 
 ## 0.3.1 — demo tools module (19 December 2026)
 

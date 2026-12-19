@@ -2,7 +2,7 @@
 
 (Written under the former working name AgentGate4J.)
 
-Status (19 December 2026): Phases 0–7 are done. Releases: `v0.1.0` (MVP and starter), `v0.2.0` (post-MVP list), `v0.3.0` (plain-language approval UI), `v0.3.1` (demo tools merged into one module). Known gaps found after the post-MVP work are closed (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`, chart tested on local kind). Publishing is being prepared: the repository goes public on GitHub; Maven Central and announcements are a separate decision. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
+Status (19 December 2026): Phases 0–7 are done. Releases: `v0.1.0` (MVP and starter), `v0.2.0` (post-MVP list), `v0.3.0` (plain-language approval UI), `v0.3.1` (demo tools merged into one module), `v0.3.2` (open-source release with container images and a project page). Known gaps found after the post-MVP work are closed (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`, chart tested on local kind). The repository is public on GitHub since 19 December 2026; Maven Central and announcements are a separate decision. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
@@ -240,8 +240,8 @@ Planned scope:
   5. Helm chart ✅ (`deploy/helm/vetogate`)
   6. Multi-tenant ✅ ([ADR-013](adr/ADR-013-multi-tenancy.md))
 
-**Publishing** (user decision, 19 December 2026): the repository goes public on GitHub with
-release pages for the tags. Maven Central and announcements (HN, r/java, r/SpringBoot) are
+**Publishing** (user decision, 19 December 2026): the repository is public on GitHub with
+release pages for the tags, container images on GitHub Container Registry and a project page. Maven Central and announcements (HN, r/java, r/SpringBoot) are
 decided separately.
 
 **Done:**
