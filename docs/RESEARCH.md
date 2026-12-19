@@ -1,8 +1,9 @@
-# AgentGate4J — idea research
+# Vetogate — idea research
 
-Date: December 17, 2026. Method: Gemini deep research (`agy`, gemini-4-hydrogen-high;
-raw output: [research-gemini-raw.md](research-gemini-raw.md)) and Claude web scan.
-Claims that affect the plan were cross-checked against both sources. Claims that rest on a
+(Written under the former working name AgentGate4J.)
+
+Date: December 17, 2026. Method: two independent web research passes.
+Claims that affect the plan were cross-checked against both passes. Claims that rest on a
 single source are marked **(unverified)**.
 
 ## 1. Verdict
@@ -170,8 +171,8 @@ Week estimates were removed. Phases proceed in dependency order:
 
 ## 9. Unverified or conflicting claims
 
-- Envoy AI Gateway taking the name "Agent Router" (only Gemini says so).
+- Envoy AI Gateway taking the name "Agent Router" (one pass only).
 - The release date of Spring Boot 4.2 (single source).
-- `@requireApproval` and Cedar support in Docker MCP Gateway (only Gemini).
-- Competitors' star counts (Gemini estimate, volatile).
+- `@requireApproval` and Cedar support in Docker MCP Gateway (one pass only).
+- Competitors' star counts (estimates, volatile).
 - Whether ping was removed in version 2026-07-28: sources conflict.

@@ -1,8 +1,7 @@
 # Phase 5 — Result: hash-chained audit log
 
 Date: 18 December 2026. Status: **done**.
-Gemini 4 Neon wrote the code. Claude wrote the task briefs, built, tested and reviewed it, and wrote
-the ADR and the docs. Review and manual testing found four defects, all fixed through feedback:
+Review and manual testing found four defects, all fixed:
 - a shade plugin configuration clash in the CLI module;
 - a missing space in an SQL statement (a Java text block stripped it);
 - a test that failed by chance because `-42` can occur inside a random UUID;

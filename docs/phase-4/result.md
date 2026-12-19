@@ -1,9 +1,8 @@
 # Phase 4 — Result: budget, rate limit and loop breaker
 
 Date: 18 December 2026. Status: **done**.
-Gemini 4 Neon wrote the code; the task briefs, build, tests, review, ADR and docs were done by Claude.
-The first output had two test failures. One was a raw-HTTP MCP call getting 400; the other was the
-test Postgres hitting its connection limit. Both were fixed through feedback.
+The first build had two test failures. One was a raw-HTTP MCP call getting 400; the other was the
+test Postgres hitting its connection limit. Both were fixed.
 Decisions: [ADR-005](../adr/ADR-005-budget-and-loop-breaker.md).
 
 ## "Done" criteria

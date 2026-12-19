@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Apache License 2.0 (`LICENSE`, `NOTICE`, license and SCM data in the POM).
+- `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting), issue and pull request
+  templates.
+
+### Changed
+- README: badges, current status per release, contributing, security and license sections.
+- Docs describe the work without tool-authorship notes; the raw research output is removed.
+
 ## 0.3.1 — demo tools module (19 December 2026)
 
 ### Changed

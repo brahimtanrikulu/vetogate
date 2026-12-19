@@ -1,9 +1,8 @@
 # Phase 3a — Result: human approval state machine
 
 Date: 17 December 2026. Status: **done** (the approval screen is in 3b).
-Gemini 4 Neon wrote the code; the task briefs, build, tests, review and docs were done by Claude.
-Gemini's first output had a single test failure (property precedence in the restart test),
-fixed through feedback.
+The first build had a single test failure (property precedence in the restart test); it was
+fixed.
 
 ## "Done" criteria
 
