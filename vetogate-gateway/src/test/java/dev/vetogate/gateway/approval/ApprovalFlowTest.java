@@ -325,8 +325,8 @@ class ApprovalFlowTest {
     }
 
     @Nested
-    // Generous wait: CI runners are slow, and the approval must land inside the synchronous wait.
-    @TestPropertySource(properties = "vetogate.approval.sync-wait=30s")
+    // Below the MCP client's 20 s round timeout, with headroom for slow CI runners.
+    @TestPropertySource(properties = "vetogate.approval.sync-wait=15s")
     class SyncWaitApproval {
 
         @LocalServerPort
@@ -343,17 +343,21 @@ class ApprovalFlowTest {
             assertThat(warmAgent.tool("payments.get_balance").arguments(Map.of("accountId", "ACC-WARM")).call()
                     .isError()).isNotEqualTo(Boolean.TRUE);
 
+            // A dedicated thread: on a 2-CPU CI runner the common ForkJoinPool has a single thread, and
+            // blocking it with this long call starved other work in the JVM.
+            ExecutorService callExecutor = Executors.newSingleThreadExecutor();
             CompletableFuture<McpSchema.CallToolResult> callFuture = CompletableFuture.supplyAsync(() ->
                     warmAgent.tool("payments.refund_payment")
                             .arguments(Map.of("accountId", "ACC-SYNC", "amount", 2500))
-                            .call());
+                            .call(), callExecutor);
+            callExecutor.shutdown();
 
             // Approve via REST as soon as the PENDING record appears in the database.
             String[] foundId = new String[1];
             String[] lastList = new String[1];
             try {
             Awaitility.await()
-                    .atMost(Duration.ofSeconds(20))
+                    .atMost(Duration.ofSeconds(10))
                     .pollInterval(Duration.ofMillis(100))
                     .until(() -> {
                         HttpResponse<String> list = get(syncPort, "/api/approvals?status=PENDING",
@@ -388,7 +392,7 @@ class ApprovalFlowTest {
                     TestTokens.approver("mehmet"), "{\"reason\":\"Fast approval\"}");
             assertThat(approveResponse.statusCode()).isEqualTo(200);
 
-            McpSchema.CallToolResult firstCallResult = callFuture.get(40, TimeUnit.SECONDS);
+            McpSchema.CallToolResult firstCallResult = callFuture.get(30, TimeUnit.SECONDS);
             assertThat(firstCallResult.isError()).isNotEqualTo(Boolean.TRUE);
             assertThat(text(firstCallResult)).contains("Refund processed: ACC-SYNC 2500.0");
             assertThat(balance(syncPort, "ACC-SYNC")).contains("ACC-SYNC balance: 2500.0");
