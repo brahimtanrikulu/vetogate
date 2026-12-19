@@ -1,6 +1,8 @@
-# AgentGate4J — phased roadmap
+# Vetogate — phased roadmap
 
-Status: 19 December 2026, Phases 0–6 done; Phase 7: starter, v0.1.0 tag, post-MVP list released as v0.2.0; plain-language approval UI released as v0.3.0, demo tools merged in v0.3.1; known gaps closed on 19 December (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`, chart tested on local kind); publishing is not planned for now (stays local/private). Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
+(Written under the former working name AgentGate4J.)
+
+Status (19 December 2026): Phases 0–7 are done. Releases: `v0.1.0` (MVP and starter), `v0.2.0` (post-MVP list), `v0.3.0` (plain-language approval UI), `v0.3.1` (demo tools merged into one module). Known gaps found after the post-MVP work are closed (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`, chart tested on local kind). Publishing is being prepared: the repository goes public on GitHub; Maven Central and announcements are a separate decision. Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
@@ -45,7 +47,7 @@ Result: name is **Vetogate**, versions pinned, ADR-001..004 written, spike passe
 Details: [phase-0/](phase-0/), [adr/](adr/). What the spike left for Phase 1:
 [spike-result.md](phase-0/spike-result.md#known-gaps-and-items-left-for-phase-1).
 
-To do:
+Planned scope:
 - **Pick a name** (candidates: VetoMCP, QuorumGate, LedgerGate). Check that it is free on
   GitHub, Maven Central, npm and as a domain.
 - Pin the versions: Boot 4.2, Spring AI 2.1, MCP SDK. Context7 and
@@ -71,7 +73,7 @@ Result: two upstreams (HTTP + stdio) in a single catalog, JWT identity, session 
 ID working. 23 tests passed; the sample agent was verified by hand. Details and what is left for
 Phase 2: [phase-1/result.md](phase-1/result.md).
 
-To do:
+Planned scope:
 - Multi-upstream configuration (YAML).
 - Unified tool catalog. Tools are namespaced as `server.tool`, name
   collisions are prevented.
@@ -92,7 +94,7 @@ Result: YAML policy (deny-by-default, first match wins), risk levels, SSRF allow
 schema pinning. Gemini 4 Neon wrote the code, Claude reviewed it. 124 tests passed. Details:
 [phase-2/result.md](phase-2/result.md).
 
-To do:
+Planned scope:
 - YAML rules:
   - deny-by-default,
   - tool matching with globs (`read_*`),
@@ -121,7 +123,7 @@ Details: [phase-3/result-3a.md](phase-3/result-3a.md).
 CSP, invisible-character warning, developer login, end-to-end approval scenario in the demo agent.
 Details: [phase-3/result-3b.md](phase-3/result-3b.md).
 
-To do:
+Planned scope:
 - State machine in Postgres:
   - Transitions: `PENDING → APPROVED | REJECTED | EXPIRED`.
   - Invalid transitions are rejected.
@@ -150,7 +152,7 @@ To do:
 loop breaker, circuit admin API, reject when Redis is down. All three "done" criteria are proven
 by tests. Decisions: [ADR-005](adr/ADR-005-budget-and-loop-breaker.md). Details: [phase-4/result.md](phase-4/result.md).
 
-To do:
+Planned scope:
 - Redis counters: number of calls, total duration and the number of tokens
   declared by the agent, per session, agent and user.
 - **Loop detection:** if the same tool with the same canonical parameter hash is seen
@@ -171,7 +173,7 @@ length-prefixed hash), verify API, independent CLI verifier, checkpoints, Angula
 Both "done" criteria are proven by tests. Decisions: [ADR-006](adr/ADR-006-hash-chained-audit.md).
 Details: [phase-5/result.md](phase-5/result.md).
 
-To do:
+Planned scope:
 - Each record contains:
   - who (agent, user),
   - what (tool, parameter summary),
@@ -200,7 +202,7 @@ screen → audit verified), one-command `docker compose up --build` demo with an
 ArchUnit rules, a GitHub Actions workflow (build + Docker demo) and a demo GIF. `terraform validate`
 was dropped: the project has no Terraform. Details: [phase-6/result.md](phase-6/result.md).
 
-To do:
+Planned scope:
 - Testcontainers integration tests (Postgres + Redis + fake upstreams).
 - ArchUnit rules: layer boundaries, the policy core does not depend on Spring.
 - **Demo scenario:**
@@ -217,18 +219,18 @@ To do:
 - The demo runs with a single command on a clean machine.
 - CI is green.
 
-## Phase 7 — Release and post-MVP 🚧
+## Phase 7 — Release and post-MVP ✅
 
 **18 December 2026:** the embeddable starter is done (`vetogate-spring-boot-starter`, proven by the
 separate `vetogate-sample-embedded` application; [ADR-007](adr/ADR-007-embeddable-starter.md)).
-Version 0.1.0 is tagged `v0.1.0` with release notes in `CHANGELOG.md`; the GitHub release page,
-Maven Central and announcements are still open.
+Version 0.1.0 is tagged `v0.1.0` with release notes in `CHANGELOG.md`. The post-MVP list followed
+in `v0.2.0`, the plain-language approval UI in `v0.3.0` and the demo tools module in `v0.3.1`.
 Details: [phase-7/result.md](phase-7/result.md).
 
-To do:
+Planned scope:
 - GitHub release and release notes.
 - An embeddable **Spring Boot starter** module.
-- Post-MVP, in priority order (all done on 18 December 2026, unreleased; see
+- Post-MVP, in priority order (all done on 18 December 2026, released in `v0.2.0`; see
   [phase-8/result.md](phase-8/result.md)):
   0. OIDC sign-in for approvers ✅ ([ADR-008](adr/ADR-008-oidc-approver-sign-in.md))
   1. Slack approval ✅ ([ADR-009](adr/ADR-009-slack-approval.md))
@@ -238,15 +240,13 @@ To do:
   5. Helm chart ✅ (`deploy/helm/vetogate`)
   6. Multi-tenant ✅ ([ADR-013](adr/ADR-013-multi-tenancy.md))
 
-**Not planned for now** (user decision, 19 December 2026: the project stays local and in the
-private repository; nothing public, paid or reachable by others):
-- HN, r/java and r/SpringBoot announcements.
-- Publishing to Maven Central.
-- Making the repository public.
+**Publishing** (user decision, 19 December 2026): the repository goes public on GitHub with
+release pages for the tags. Maven Central and announcements (HN, r/java, r/SpringBoot) are
+decided separately.
 
 **Done:**
-- The release is published.
-- The starter works in a separate sample project.
+- The release is tagged with release notes (`CHANGELOG.md`).
+- The starter works in a separate sample project (`vetogate-sample-embedded`).
 
 ---
 
@@ -255,5 +255,6 @@ private repository; nothing public, paid or reachable by others):
 - The MCP specification is still changing: details of Tasks and elicitation may shift.
   These will be isolated behind the adapter layer.
 - The in-agent approval that ships with Spring AI 2.1 raises the question "is a gateway
-  needed?". The README must answer this question explicitly.
-- Name collision: the repo must not be opened before Phase 0 is complete.
+  needed?". The README answers it ("Isn't in-agent approval enough?").
+- Name collision: checked in Phase 0 ([phase-0/name-check.md](phase-0/name-check.md)); recheck the name before any
+  announcement.
