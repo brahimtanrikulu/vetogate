@@ -1,6 +1,7 @@
 package dev.vetogate.gateway.policy;
 
 import java.util.Map;
+import java.util.Optional;
 
 import dev.vetogate.gateway.security.CallerContext;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -40,4 +41,15 @@ public interface PolicyDecider {
      * @param toolName catalog tool name ({@code upstream.tool})
      */
     boolean isVisible(CallerContext caller, String toolName);
+
+    /**
+     * Returns the human-readable description of a rule, for display to approvers.
+     *
+     * @param tenantId tenant whose policy holds the rule, or {@code null} without tenancy
+     * @param ruleId   rule ID recorded with the decision
+     * @return the description, or empty when the rule or its description is unknown
+     */
+    default Optional<String> ruleDescription(String tenantId, String ruleId) {
+        return Optional.empty();
+    }
 }

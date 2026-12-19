@@ -7,9 +7,7 @@ describe('revealInvisible', () => {
 
     expect(result.found).toBe(true);
     expect(result.count).toBe(7);
-    expect(result.text).toBe(
-      'a\\u202Ab\\u202Ec\\u2066d\\u2069e\\u200Ef\\u200Fg\\u061Ch',
-    );
+    expect(result.text).toBe('a\\u202Ab\\u202Ec\\u2066d\\u2069e\\u200Ef\\u200Fg\\u061Ch');
   });
 
   it('makes zero-width characters visible', () => {
@@ -27,27 +25,16 @@ describe('revealInvisible', () => {
 
     expect(result.found).toBe(true);
     expect(result.count).toBe(7);
-    expect(result.text).toBe(
-      'ok\n\t\\u0000\\u0007\\u000D\\u001F\\u007F\\u0085\\u009F',
-    );
+    expect(result.text).toBe('ok\n\t\\u0000\\u0007\\u000D\\u001F\\u007F\\u0085\\u009F');
   });
 
   it('makes Unicode tag characters (ASCII smuggling) visible with code point escapes', () => {
-    const hiddenIgnore = String.fromCodePoint(
-      0xe0069,
-      0xe0067,
-      0xe006e,
-      0xe006f,
-      0xe0072,
-      0xe0065,
-    );
+    const hiddenIgnore = String.fromCodePoint(0xe0069, 0xe0067, 0xe006e, 0xe006f, 0xe0072, 0xe0065);
     const result = revealInvisible(`hello${hiddenIgnore}`);
 
     expect(result.found).toBe(true);
     expect(result.count).toBe(6);
-    expect(result.text).toBe(
-      'hello\\u{E0069}\\u{E0067}\\u{E006E}\\u{E006F}\\u{E0072}\\u{E0065}',
-    );
+    expect(result.text).toBe('hello\\u{E0069}\\u{E0067}\\u{E006E}\\u{E006F}\\u{E0072}\\u{E0065}');
   });
 
   it('makes soft hyphen, line separators, variation selectors, Hangul fillers, and format chars visible', () => {
@@ -63,8 +50,8 @@ describe('revealInvisible', () => {
     );
   });
 
-  it('leaves normal Turkish text, whitespace, and plain emoji unchanged', () => {
-    const normal = 'Ödeme iadesi: Çığ öşü İ 😀 🎉 🔒\nİkinci satır\tsekme';
+  it('leaves normal non-ASCII text, whitespace, and plain emoji unchanged', () => {
+    const normal = 'Refund note: Çığ öşü İ café 😀 🎉 🔒\nSecond line\ttab';
     const result = revealInvisible(normal);
 
     expect(result.found).toBe(false);
@@ -85,43 +72,43 @@ describe('revealInvisible', () => {
 describe('formatJsonSafely', () => {
   it('detects invisible characters inside nested values and object keys', () => {
     const result = formatJsonSafely({
-      'tutar\u200B': 1234567890.12345,
-      not: 'normal \u202Eters',
-      liste: ['\uFEFFbaş'],
+      'amount\u200B': 1234567890.12345,
+      note: 'normal \u202Ereversed',
+      list: ['\uFEFFstart'],
     });
 
     expect(result.found).toBe(true);
     expect(result.count).toBe(3);
-    expect(result.text).toContain('"tutar\\u200B": 1234567890.12345');
-    expect(result.text).toContain('"not": "normal \\u202Eters"');
-    expect(result.text).toContain('"\\uFEFFbaş"');
+    expect(result.text).toContain('"amount\\u200B": 1234567890.12345');
+    expect(result.text).toContain('"note": "normal \\u202Ereversed"');
+    expect(result.text).toContain('"\\uFEFFstart"');
   });
 
-  it('keeps clean Turkish JSON with newlines unchanged and reports found=false', () => {
+  it('keeps clean non-ASCII JSON with newlines unchanged and reports found=false', () => {
     const result = formatJsonSafely({
-      kullanici: 'Ayşe Yılmaz',
-      aciklama: 'İlk satır\nİkinci satır',
-      tutar: 42.75,
+      user: 'Ayşe Yılmaz',
+      description: 'First line\nSecond line',
+      amount: 42.75,
     });
 
     expect(result.found).toBe(false);
     expect(result.count).toBe(0);
-    expect(result.text).toContain('"kullanici": "Ayşe Yılmaz"');
-    expect(result.text).toContain('"tutar": 42.75');
+    expect(result.text).toContain('"user": "Ayşe Yılmaz"');
+    expect(result.text).toContain('"amount": 42.75');
   });
 
   it('detects Unicode tag characters inside nested objects', () => {
     const hiddenTag = String.fromCodePoint(0xe0069, 0xe0067);
     const result = formatJsonSafely({
-      istek: {
-        detay: {
-          mesaj: `onay${hiddenTag}`,
+      request: {
+        detail: {
+          message: `approve${hiddenTag}`,
         },
       },
     });
 
     expect(result.found).toBe(true);
     expect(result.count).toBe(2);
-    expect(result.text).toContain('"mesaj": "onay\\u{E0069}\\u{E0067}"');
+    expect(result.text).toContain('"message": "approve\\u{E0069}\\u{E0067}"');
   });
 });

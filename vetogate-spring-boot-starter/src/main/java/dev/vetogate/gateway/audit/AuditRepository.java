@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import tools.jackson.core.type.TypeReference;
@@ -193,6 +194,44 @@ public class AuditRepository {
         List<AuditEvent> events = pageRecords.stream().map(this::toEvent).toList();
         Long nextBeforeSeq = hasMore ? pageRecords.getLast().seq() : null;
         return new AuditEventsPage(events, nextBeforeSeq);
+    }
+
+    /**
+     * Returns the newest events of the given types recorded in one gateway session at or before
+     * {@code before}, newest first.
+     *
+     * @param sessionId gateway session ID
+     * @param tenant    tenant to restrict to, or {@code null} for single-tenant deployments
+     * @param before    inclusive upper bound on {@code occurred_at}
+     * @param types     event types to include
+     * @param limit     maximum number of events
+     */
+    public List<AuditEvent> findSessionActivity(
+            String sessionId, String tenant, Instant before, Set<String> types, int limit) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(before, "before");
+        if (types == null || types.isEmpty() || limit <= 0) {
+            return List.of();
+        }
+        StringBuilder sql = new StringBuilder("select ").append(SELECT_COLUMNS).append("""
+                 from audit_events
+                where session_id = :sessionId
+                  and event_type in (:types)
+                  and occurred_at <= :before
+                """);
+        if (tenant != null) {
+            sql.append(" and (cast(details as jsonb) ->> 'tenant') = :tenant");
+        }
+        sql.append(" order by seq desc limit :limit");
+        JdbcClient.StatementSpec spec = jdbc.sql(sql.toString())
+                .param("sessionId", sessionId)
+                .param("types", List.copyOf(types))
+                .param("before", toOffsetDateTime(before), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("limit", limit);
+        if (tenant != null) {
+            spec = spec.param("tenant", tenant);
+        }
+        return spec.query(this::mapRecord).list().stream().map(this::toEvent).toList();
     }
 
     private AuditEvent toEvent(AuditRecord record) {

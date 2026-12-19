@@ -140,14 +140,21 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.slack.existingSecret | quote }}
                   key: {{ .Values.slack.signingSecretKey | quote }}
-            {{- if .Values.slack.approvers }}
-            {{- /*
-              Slack user IDs are upper case. Spring Boot lower-cases map keys bound from
-              environment variable names, so the mapping is passed as JSON, which keeps the case.
-            */}}
-            - name: "SPRING_APPLICATION_JSON"
-              value: {{ dict "vetogate" (dict "slack" (dict "approvers" .Values.slack.approvers)) | toJson | quote }}
             {{- end }}
+            {{- /*
+              Map keys such as Slack user IDs (upper case) and agent IDs (with dashes) would be changed
+              by environment variable binding, so these settings are passed as JSON, which keeps them.
+            */}}
+            {{- $vetogateJson := dict }}
+            {{- if and .Values.slack.enabled .Values.slack.approvers }}
+            {{- $_ := set $vetogateJson "slack" (dict "approvers" .Values.slack.approvers) }}
+            {{- end }}
+            {{- if or .Values.approvalDisplay.tools .Values.approvalDisplay.agents }}
+            {{- $_ := set $vetogateJson "approval" (dict "display" .Values.approvalDisplay) }}
+            {{- end }}
+            {{- if $vetogateJson }}
+            - name: "SPRING_APPLICATION_JSON"
+              value: {{ dict "vetogate" $vetogateJson | toJson | quote }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

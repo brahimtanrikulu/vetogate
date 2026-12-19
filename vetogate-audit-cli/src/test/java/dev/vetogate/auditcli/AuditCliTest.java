@@ -266,7 +266,7 @@ class AuditCliTest {
         for (int i = 1; i <= count; i++) {
             String id = UUID.randomUUID().toString();
             Instant occurredAt = base.plusSeconds(i);
-            String detailsRaw = "{\"note\":\"utf8-işlem-" + i + "\",\"step\":" + i + "}";
+            String detailsRaw = "{\"note\":\"utf8-café-" + i + "\",\"step\":" + i + "}";
             String approvalId = i == 2 ? UUID.randomUUID().toString() : null;
             AuditRow unsigned = new AuditRow(
                     i,

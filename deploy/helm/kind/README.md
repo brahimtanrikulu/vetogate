@@ -42,7 +42,7 @@ kubectl -n vetogate-demo port-forward --address 127.0.0.1 svc/vetogate 8080:80
 kubectl -n vetogate-demo port-forward --address 127.0.0.1 svc/idp 9000:9000
 ```
 
-Open `http://localhost:8080/approvals/`, choose **Sign in with SSO** and sign in as
+Open `http://localhost:8080/approvals/`, choose **Sign in with your company account** and sign in as
 `mehmet` / `mehmet`. Reject the injected refund (ACC-9, 5000) and approve the 1500 refund.
 The agent's "Manual reset" step fails with HTTP 401 here: it uses local dev-login tokens, which the
 chart never accepts.

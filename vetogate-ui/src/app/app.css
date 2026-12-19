@@ -15,7 +15,7 @@
 }
 
 .topbar__inner {
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 0.65rem 1rem;
   display: flex;
@@ -98,65 +98,118 @@
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
-.topbar__account {
+.account {
+  position: relative;
+  margin-left: auto;
+}
+
+.account__button {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-width: 0;
+  min-height: 44px;
+  padding: 0.25rem 0.75rem 0.25rem 0.3rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--divider-color);
+  background: var(--surface-subtle);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.user-pill {
+.account__name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  border: 1px solid var(--divider-color);
-  font-size: 0.875rem;
-  font-weight: 600;
-  max-width: 180px;
-}
-
-.user-pill__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-green);
+  justify-content: center;
+  background: var(--color-blue);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
   flex-shrink: 0;
 }
 
-.user-pill__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.avatar--large {
+  width: 44px;
+  height: 44px;
+  font-size: 1.1rem;
 }
 
-.tenant-pill {
-  display: inline-flex;
+.account__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  width: min(300px, calc(100vw - 1.5rem));
+  padding: 1rem;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 18px 40px rgba(15, 23, 42, 0.16);
+  z-index: 30;
+}
+
+.account__who {
+  display: flex;
   align-items: center;
-  padding: 0.3rem 0.65rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-blue-tint);
-  border: 1px solid var(--color-blue-border);
-  color: var(--color-blue);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--divider-color);
 }
 
-.topbar__logout {
-  padding-inline: 0.95rem;
+.account__menu-name {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.account__menu-sub {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.account__facts {
+  margin: 0.85rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
   font-size: 0.875rem;
+}
+
+.account__facts dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.account__facts dd {
+  margin: 0.1rem 0 0;
+}
+
+.account__roles {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.account__signout {
+  width: 100%;
 }
 
 .app-main {
   flex: 1;
   width: 100%;
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 1.15rem 1rem 2.5rem;
 }
@@ -183,10 +236,12 @@
     padding-inline: 0.75rem;
   }
 
-  .user-pill {
-    max-width: 112px;
-    padding-inline: 0.55rem;
-    font-size: 0.8125rem;
+  .account__name {
+    display: none;
+  }
+
+  .account__button {
+    padding-right: 0.3rem;
   }
 
   .app-main {

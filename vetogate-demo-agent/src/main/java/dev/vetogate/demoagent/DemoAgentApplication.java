@@ -13,6 +13,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -61,6 +63,12 @@ public class DemoAgentApplication {
     private static final String AUTO_APPROVER = "mehmet";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Gateway session header; one value per customer conversation, so approvers see what came before. */
+    private static final String SESSION_HEADER = "X-Gateway-Session";
+
+    /** Session of the conversation the assistant is currently in. */
+    private static final AtomicReference<String> CONVERSATION = new AtomicReference<>(newConversationId());
 
     /** Writes UTF-8 regardless of the console code page (matching logs). */
     private static final PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true,
@@ -124,8 +132,10 @@ public class DemoAgentApplication {
             McpSyncClient gateway = McpClient
                     .sync(HttpClientMcpTransport.builder(gatewayUrl)
                             .requestCustomizer(McpHttpRequestCustomizer.fromSync(
-                                    (request, headers, context) ->
-                                            headers.set("Authorization", "Bearer " + tokenSupplier.get())))
+                                    (request, headers, context) -> {
+                                        headers.set("Authorization", "Bearer " + tokenSupplier.get());
+                                        headers.set(SESSION_HEADER, CONVERSATION.get());
+                                    }))
                             .build())
                     .clientInfo(McpSchema.Implementation.builder(agentId, "0.2.0").build())
                     // Must be longer than the gateway's synchronous approval wait.
@@ -139,18 +149,23 @@ public class DemoAgentApplication {
                     out.println("   - " + tool.name() + ": " + tool.description()));
 
             out.println("4) Calls");
+            String customerConversation = CONVERSATION.get();
             call(gateway, "db.read_customer", Map.of("customerId", "C-1"));
             call(gateway, "payments.get_balance", Map.of("accountId", "ACC-1"));
 
             if (!skipInjection) {
+                CONVERSATION.set(newConversationId());
                 runPromptInjectionScenario(gateway, gatewayUrl, secret, onBehalfOf, approvalWait, autoDecide);
             }
 
             if (!skipApproval) {
+                // The legitimate refund continues the conversation about customer C-1 from step 4.
+                CONVERSATION.set(customerConversation);
                 runApprovalScenario(gateway, gatewayUrl, secret, onBehalfOf, approvalWait, autoDecide);
             }
 
             if (!skipLoop) {
+                CONVERSATION.set(newConversationId());
                 runLoopAndResetScenario(gateway, gatewayUrl, secret, agentId, autoDecide, !clientCredentialsMode);
             }
 
@@ -165,6 +180,10 @@ public class DemoAgentApplication {
                 }
             }
         };
+    }
+
+    private static String newConversationId() {
+        return "conversation-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
     private static void runPromptInjectionScenario(

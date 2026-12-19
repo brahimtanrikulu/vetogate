@@ -2,6 +2,8 @@
 # Intended for the root compose.oidc.yaml overlay (--spring.profiles.active=oidc).
 
 spring:
+  config:
+    import: classpath:approval-display-demo.yml
   docker:
     compose:
       enabled: false

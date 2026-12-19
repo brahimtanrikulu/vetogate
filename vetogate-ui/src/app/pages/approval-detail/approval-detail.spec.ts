@@ -1,25 +1,57 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Approval } from '../../core/models';
+import { AuthService } from '../../core/auth.service';
+import { Approval, ApprovalContext, ApprovalDisplay } from '../../core/models';
 import { ApprovalDetailPage } from './approval-detail';
 
 const VALID_ID = '550e8400-e29b-41d4-a716-446655440000';
 
+const DISPLAY: ApprovalDisplay = {
+  agents: { 'demo-agent': 'Support assistant' },
+  tools: [
+    {
+      match: 'payments.refund_payment',
+      label: 'Refund a payment',
+      summary: 'Refund {amount} to {accountId}',
+      action: 'Approve refund',
+      fields: [
+        { arg: 'amount', label: 'Amount', format: 'MONEY' },
+        { arg: 'accountId', label: 'To account', format: 'TEXT' },
+      ],
+      untrustedContent: false,
+    },
+    {
+      match: 'db.read_ticket',
+      label: 'Read a support ticket',
+      summary: null,
+      action: null,
+      fields: [],
+      untrustedContent: true,
+    },
+  ],
+};
+
+const QUIET_CONTEXT: ApprovalContext = {
+  ruleDescription: 'Refunds over 1000 require human approval',
+  earlierCalls: [],
+  untrustedContent: false,
+};
+
 function makeApproval(overrides: Partial<Approval> = {}): Approval {
   return {
     id: VALID_ID,
-    tool: 'billing.refund_payment',
-    upstream: 'billing-mcp',
+    tool: 'payments.refund_payment',
+    upstream: 'payments',
     upstreamTool: 'refund_payment',
-    arguments: { paymentId: 'pay_123', amount: 250.5 },
-    agentId: 'support-agent',
+    arguments: { accountId: 'ACC-9', amount: 5000 },
+    agentId: 'demo-agent',
     onBehalfOf: 'ayse',
     sessionId: 'sess-1',
     correlationId: 'corr-1',
     policyVersion: 'v3',
-    ruleId: 'high-risk-refund',
+    ruleId: 'high-value-refund',
     status: 'PENDING',
     createdAt: '2026-12-18T09:55:00Z',
     expiresAt: '2026-12-18T10:10:00Z',
@@ -34,10 +66,23 @@ function makeApproval(overrides: Partial<Approval> = {}): Approval {
   };
 }
 
+function encodeBase64Url(input: string): string {
+  return btoa(input).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function jwtFor(sub: string): string {
+  const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = encodeBase64Url(
+    JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + 3600, scope: 'vetogate:approve' }),
+  );
+  return `${header}.${payload}.sig`;
+}
+
 describe('ApprovalDetailPage', () => {
   let httpMock: HttpTestingController;
 
   beforeEach(async () => {
+    sessionStorage.clear();
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(new Date('2026-12-18T10:00:00Z'));
 
@@ -47,231 +92,197 @@ describe('ApprovalDetailPage', () => {
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
+    TestBed.inject(AuthService).setToken(jwtFor('mehmet'));
   });
 
   afterEach(() => {
     httpMock.verify();
     vi.useRealTimers();
+    sessionStorage.clear();
   });
 
-  it('shows Approve and Reject buttons for a PENDING record', () => {
+  function open(
+    approval: Approval = makeApproval(),
+    context: ApprovalContext = QUIET_CONTEXT,
+  ): ComponentFixture<ApprovalDetailPage> {
     const fixture = TestBed.createComponent(ApprovalDetailPage);
     fixture.componentRef.setInput('id', VALID_ID);
     fixture.detectChanges();
-
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(makeApproval());
+    httpMock.expectOne('/api/approvals/display').flush(DISPLAY);
+    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(approval);
+    httpMock.expectOne(`/api/approvals/${VALID_ID}/context`).flush(context);
     fixture.detectChanges();
+    return fixture;
+  }
 
-    const buttons = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
-    ).map((btn) => btn.textContent?.trim());
+  function text(fixture: ComponentFixture<ApprovalDetailPage>): string {
+    return (fixture.nativeElement as HTMLElement).textContent ?? '';
+  }
 
-    expect(buttons).toContain('Approve');
-    expect(buttons).toContain('Reject');
+  function button(
+    fixture: ComponentFixture<ApprovalDetailPage>,
+    label: string,
+  ): HTMLButtonElement | undefined {
+    return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === label,
+    );
+  }
 
+  it('asks a plain question with the facts, the rule and the decision buttons', () => {
+    const fixture = open();
+
+    const title = (fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim();
+    expect(title).toBe('Refund 5,000.00 to ACC-9?');
+    expect(text(fixture)).toContain('The Support assistant wants to do this on behalf of ayse.');
+    expect(text(fixture)).toContain('Amount');
+    expect(text(fixture)).toContain('To account');
+    expect(text(fixture)).toContain('Refunds over 1000 require human approval');
+    expect(text(fixture)).not.toContain('Look closely');
+    expect(button(fixture, 'Approve refund')).toBeTruthy();
+    expect(button(fixture, 'Reject')).toBeTruthy();
     fixture.destroy();
   });
 
-  it('blocks reject submission without a reason and submits once a reason is entered', () => {
-    const fixture = TestBed.createComponent(ApprovalDetailPage);
-    fixture.componentRef.setInput('id', VALID_ID);
-    fixture.detectChanges();
+  it('warns when the assistant read outside content earlier in the session', () => {
+    const fixture = open(makeApproval(), {
+      ruleDescription: null,
+      untrustedContent: true,
+      earlierCalls: [
+        {
+          tool: 'db.read_ticket',
+          occurredAt: '2026-12-18T09:54:00Z',
+          outcome: 'RAN',
+          untrustedContent: true,
+        },
+      ],
+    });
 
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(makeApproval());
-    fixture.detectChanges();
+    expect(text(fixture)).toContain('Look closely');
+    expect(text(fixture)).toContain('read a support ticket');
+    expect(text(fixture)).toContain('What the assistant did before this (1)');
+    expect(text(fixture)).toContain('Your organization’s rules say a person has to approve this');
+    fixture.destroy();
+  });
 
+  it('requires a reason to reject and offers ready-made reasons', () => {
+    const fixture = open();
     const host = fixture.nativeElement as HTMLElement;
-    const rejectTrigger = Array.from(host.querySelectorAll('button')).find(
-      (btn) => btn.textContent?.trim() === 'Reject',
-    );
-    expect(rejectTrigger).toBeTruthy();
-    rejectTrigger!.click();
+
+    button(fixture, 'Reject')!.click();
     fixture.detectChanges();
 
     const submitBtn = host.querySelector('dialog button[type="submit"]') as HTMLButtonElement;
-    const textarea = host.querySelector('#decision-reason') as HTMLTextAreaElement;
-    expect(submitBtn).toBeTruthy();
     expect(submitBtn.disabled).toBe(true);
 
+    const textarea = host.querySelector('#reason-input') as HTMLTextAreaElement;
     textarea.value = '   ';
     textarea.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(submitBtn.disabled).toBe(true);
 
-    textarea.value = 'Customer approval missing';
-    textarea.dispatchEvent(new Event('input'));
+    button(fixture, 'The customer did not ask for this')!.click();
     fixture.detectChanges();
     expect(submitBtn.disabled).toBe(false);
 
     submitBtn.click();
     fixture.detectChanges();
-
     const rejectReq = httpMock.expectOne(`/api/approvals/${VALID_ID}/reject`);
-    expect(rejectReq.request.method).toBe('POST');
-    expect(rejectReq.request.body).toEqual({ reason: 'Customer approval missing' });
+    expect(rejectReq.request.body).toEqual({ reason: 'The customer did not ask for this' });
     rejectReq.flush(
       makeApproval({
         status: 'REJECTED',
         decidedBy: 'mehmet',
-        decidedAt: '2026-12-18T10:01:00Z',
-        decisionReason: 'Customer approval missing',
+        decidedAt: '2026-12-18T10:00:30Z',
+        decisionReason: 'The customer did not ask for this',
       }),
     );
     fixture.detectChanges();
 
-    expect(host.textContent).toContain('Rejected');
-    expect(host.textContent).toContain('Customer approval missing');
-
+    expect(text(fixture)).toContain('Rejected by you');
+    expect(text(fixture)).toContain('It did not happen.');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.actions')).toBeNull();
     fixture.destroy();
   });
 
-  it('shows separation of duties error message on 403 ProblemDetail', () => {
-    const fixture = TestBed.createComponent(ApprovalDetailPage);
-    fixture.componentRef.setInput('id', VALID_ID);
-    fixture.detectChanges();
-
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(makeApproval());
-    fixture.detectChanges();
-
+  it('approves after confirmation with an optional note', () => {
+    const fixture = open();
     const host = fixture.nativeElement as HTMLElement;
-    const approveTrigger = Array.from(host.querySelectorAll('button')).find(
-      (btn) => btn.textContent?.trim() === 'Approve',
-    );
-    approveTrigger!.click();
-    fixture.detectChanges();
 
-    const submitBtn = host.querySelector('dialog button[type="submit"]') as HTMLButtonElement;
-    submitBtn.click();
+    button(fixture, 'Approve refund')!.click();
     fixture.detectChanges();
+    expect(host.querySelector('dialog')?.textContent).toContain('Approve refund?');
 
+    (host.querySelector('dialog button[type="submit"]') as HTMLButtonElement).click();
     const approveReq = httpMock.expectOne(`/api/approvals/${VALID_ID}/approve`);
-    approveReq.flush(
-      {
-        title: 'Separation of duties violation',
-        detail: 'ayse cannot approve a request initiated on their own behalf.',
-        status: 403,
-      },
-      { status: 403, statusText: 'Forbidden' },
-    );
+    expect(approveReq.request.body).toEqual({});
+    approveReq.flush(makeApproval({ status: 'APPROVED', decidedBy: 'mehmet', execution: 'DONE' }));
     fixture.detectChanges();
 
-    expect(host.textContent).toContain('You cannot approve your own request');
-    expect(host.textContent).toContain(
-      'ayse cannot approve a request initiated on their own behalf.',
-    );
-
+    expect(text(fixture)).toContain('Approved by you');
+    expect(text(fixture)).toContain('It has been done.');
     fixture.destroy();
   });
 
-  it('does not render Approve or Reject buttons for an APPROVED record', () => {
-    const fixture = TestBed.createComponent(ApprovalDetailPage);
-    fixture.componentRef.setInput('id', VALID_ID);
-    fixture.detectChanges();
+  it('does not let a person decide a request made on their behalf', () => {
+    TestBed.inject(AuthService).setToken(jwtFor('ayse'));
+    const fixture = open();
 
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(
-      makeApproval({
-        status: 'APPROVED',
-        decidedBy: 'mehmet',
-        decidedAt: '2026-12-18T09:58:00Z',
-        execution: 'DONE',
-        executedAt: '2026-12-18T09:58:02Z',
-        result: { content: [{ type: 'text', text: 'Refund completed' }], isError: false },
-      }),
-    );
-    fixture.detectChanges();
-
-    const buttons = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
-    ).map((btn) => btn.textContent?.trim());
-
-    expect(buttons).not.toContain('Approve');
-    expect(buttons).not.toContain('Reject');
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
-      'Execution outcome unknown — check the upstream system before retrying',
-    );
-
+    expect(text(fixture)).toContain('This request was made on your behalf');
+    expect(button(fixture, 'Approve refund')).toBeUndefined();
     fixture.destroy();
   });
 
-  it('shows warning alert and badge when execution state is UNKNOWN', () => {
-    const fixture = TestBed.createComponent(ApprovalDetailPage);
-    fixture.componentRef.setInput('id', VALID_ID);
-    fixture.detectChanges();
-
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(
-      makeApproval({
-        status: 'APPROVED',
-        decidedBy: 'mehmet',
-        decidedAt: '2026-12-18T09:50:00Z',
-        execution: 'UNKNOWN',
-        executedAt: null,
-        result: null,
-      }),
-    );
-    fixture.detectChanges();
-
+  it('explains the separation of duties error from the server', () => {
+    const fixture = open();
     const host = fixture.nativeElement as HTMLElement;
-    const warningAlert = host.querySelector('.alert--warning') as HTMLElement | null;
-    expect(warningAlert).toBeTruthy();
-    expect(warningAlert?.textContent).toContain(
-      'Execution outcome unknown — check the upstream system before retrying',
-    );
-    const warningBadge = host.querySelector('.execution-warning-badge') as HTMLElement | null;
-    expect(warningBadge?.textContent?.trim()).toBe('Unknown');
 
+    button(fixture, 'Approve refund')!.click();
+    fixture.detectChanges();
+    (host.querySelector('dialog button[type="submit"]') as HTMLButtonElement).click();
+    httpMock
+      .expectOne(`/api/approvals/${VALID_ID}/approve`)
+      .flush(
+        { title: 'Separation of duties violation', detail: 'Separation of duties' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    fixture.detectChanges();
+
+    expect(text(fixture)).toContain('You cannot approve your own request');
     fixture.destroy();
   });
 
-  it('renders HTML payload in arguments strictly as text without creating DOM elements', () => {
-    const xssPayload = '<img src=x onerror=alert(1)>';
-    const fixture = TestBed.createComponent(ApprovalDetailPage);
-    fixture.componentRef.setInput('id', VALID_ID);
-    fixture.detectChanges();
-
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(
-      makeApproval({
-        arguments: { note: xssPayload },
-      }),
+  it('says plainly when it is unknown whether an approved call ran', () => {
+    const fixture = open(
+      makeApproval({ status: 'APPROVED', decidedBy: 'alice', execution: 'UNKNOWN' }),
     );
-    fixture.detectChanges();
 
+    expect(text(fixture)).toContain('Approved by alice');
+    expect(text(fixture)).toContain('We could not confirm whether it ran');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.actions')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('shows argument values as text and reveals hidden characters', () => {
+    const fixture = open(
+      makeApproval({ arguments: { accountId: '<img src=x onerror=alert(1)>', amount: 'ACC‮-9' } }),
+    );
     const host = fixture.nativeElement as HTMLElement;
+
     expect(host.querySelector('img')).toBeNull();
-    expect(host.querySelector('pre')?.textContent).toContain(xssPayload);
-
+    expect(text(fixture)).toContain('<img src=x onerror=alert(1)>');
+    expect(text(fixture)).not.toContain('‮');
+    expect(text(fixture)).toContain('hidden characters made visible');
     fixture.destroy();
   });
 
-  it('warns when parameters contain invisible or bidi characters', () => {
-    const fixture = TestBed.createComponent(ApprovalDetailPage);
-    fixture.componentRef.setInput('id', VALID_ID);
-    fixture.detectChanges();
-
-    httpMock.expectOne(`/api/approvals/${VALID_ID}`).flush(
-      makeApproval({
-        arguments: { target: 'account\u202E123' },
-      }),
-    );
-    fixture.detectChanges();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain(
-      'Arguments contain invisible or directional control characters — review carefully.',
-    );
-    expect(host.querySelector('pre')?.textContent).toContain('\\u202E');
-
-    fixture.destroy();
-  });
-
-  it('shows invalid id error without calling the API for non-UUID route params', () => {
+  it('shows an error for a link that is not a request ID without calling the API', () => {
     const fixture = TestBed.createComponent(ApprovalDetailPage);
     fixture.componentRef.setInput('id', 'not-a-uuid');
     fixture.detectChanges();
+    httpMock.expectOne('/api/approvals/display').flush(DISPLAY);
 
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Invalid approval ID');
-    httpMock.expectNone('/api/approvals/not-a-uuid');
-
+    expect(text(fixture)).toContain('This link does not point to a request');
+    httpMock.expectNone(`/api/approvals/not-a-uuid`);
     fixture.destroy();
   });
 });

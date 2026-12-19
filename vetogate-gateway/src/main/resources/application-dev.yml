@@ -2,6 +2,8 @@
 # Run: ./mvnw -pl vetogate-gateway spring-boot:run -Dspring-boot.run.profiles=dev
 
 spring:
+  config:
+    import: classpath:approval-display-demo.yml
   docker:
     compose:
       enabled: true

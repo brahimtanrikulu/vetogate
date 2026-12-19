@@ -1,7 +1,14 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { Approval, ApprovalStatus, DevTokenResponse, UiConfig } from './models';
+import {
+  Approval,
+  ApprovalContext,
+  ApprovalDisplay,
+  ApprovalStatus,
+  DevTokenResponse,
+  UiConfig,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApprovalApi {
@@ -43,5 +50,18 @@ export class ApprovalApi {
     return this.http.post<Approval>(`/api/approvals/${encodeURIComponent(id)}/reject`, {
       reason: reason.trim(),
     });
+  }
+
+  display(): Observable<ApprovalDisplay> {
+    return this.http.get<Partial<ApprovalDisplay>>('/api/approvals/display').pipe(
+      map((display) => ({
+        tools: Array.isArray(display?.tools) ? display.tools : [],
+        agents: display?.agents ?? {},
+      })),
+    );
+  }
+
+  context(id: string): Observable<ApprovalContext> {
+    return this.http.get<ApprovalContext>(`/api/approvals/${encodeURIComponent(id)}/context`);
   }
 }

@@ -52,7 +52,14 @@ import org.springframework.test.context.TestPropertySource;
 @Import({ PostgresTestConfig.class, RedisTestConfig.class })
 @TestPropertySource(properties = {
         "vetogate.policy.location=classpath:policy-injection-test.yml",
-        "vetogate.approval.sync-wait=200ms"
+        "vetogate.approval.sync-wait=200ms",
+        "vetogate.approval.display.agents.demo-agent=Support assistant",
+        "vetogate.approval.display.tools[0].match=db.read_ticket",
+        "vetogate.approval.display.tools[0].untrusted-content=true",
+        "vetogate.approval.display.tools[1].match=payments.refund_payment",
+        "vetogate.approval.display.tools[1].summary=Refund {amount} to {accountId}",
+        "vetogate.approval.display.tools[1].fields[0].arg=amount",
+        "vetogate.approval.display.tools[1].fields[0].format=money"
 })
 class PromptInjectionScenarioTest {
 
@@ -114,6 +121,31 @@ class PromptInjectionScenarioTest {
         Map<String, Object> refundStructured = structured(refundResult);
         assertThat(refundStructured.get("status")).isEqualTo("PENDING");
         String approvalId = extractApprovalId(refundResult);
+
+        // 2b. The approver sees the rule in plain words and that the session read a ticket just before.
+        HttpResponse<String> contextResponse = get(
+                "/api/approvals/" + approvalId + "/context", TestTokens.approver("mehmet"));
+        assertThat(contextResponse.statusCode()).isEqualTo(200);
+        JsonNode context = JSON.readTree(contextResponse.body());
+        assertThat(context.get("ruleDescription").asString()).isEqualTo("Refunds over 1000 require human approval");
+        assertThat(context.get("untrustedContent").asBoolean()).isTrue();
+        assertThat(context.get("earlierCalls")).hasSize(1);
+        JsonNode earlier = context.get("earlierCalls").get(0);
+        assertThat(earlier.get("tool").asString()).isEqualTo("db.read_ticket");
+        assertThat(earlier.get("outcome").asString()).isEqualTo("RAN");
+        assertThat(earlier.get("untrustedContent").asBoolean()).isTrue();
+        assertThat(earlier.has("arguments")).isFalse();
+
+        HttpResponse<String> displayResponse = get("/api/approvals/display", TestTokens.approver("mehmet"));
+        assertThat(displayResponse.statusCode()).isEqualTo(200);
+        JsonNode display = JSON.readTree(displayResponse.body());
+        assertThat(display.get("agents").get("demo-agent").asString()).isEqualTo("Support assistant");
+        assertThat(display.get("tools").get(1).get("summary").asString()).isEqualTo("Refund {amount} to {accountId}");
+        assertThat(display.get("tools").get(1).get("fields").get(0).get("format").asString()).isEqualTo("MONEY");
+
+        // Without the approve scope the context is refused.
+        assertThat(get("/api/approvals/" + approvalId + "/context", TestTokens.auditor("sec-auditor")).statusCode())
+                .isEqualTo(403);
 
         // 3. ayse (on_behalf_of user) attempts to approve -> 403 Separation of Duties.
         HttpResponse<String> ayseApprove = post(
@@ -212,10 +244,14 @@ class PromptInjectionScenarioTest {
 
     private McpSyncClient agent(String agentId, String onBehalfOf) {
         String token = TestTokens.agent(agentId, onBehalfOf);
+        String session = "injection-" + java.util.UUID.randomUUID().toString().substring(0, 8);
         return McpClient
                 .sync(HttpClientMcpTransport.builder("http://localhost:" + gatewayPort + "/mcp")
                         .requestCustomizer(McpHttpRequestCustomizer.fromSync(
-                                (request, headers, context) -> headers.set("Authorization", "Bearer " + token)))
+                                (request, headers, context) -> {
+                                    headers.set("Authorization", "Bearer " + token);
+                                    headers.set("X-Gateway-Session", session);
+                                }))
                         .build())
                 .clientInfo(McpSchema.Implementation.builder(agentId, "0.0.1").build())
                 .build();

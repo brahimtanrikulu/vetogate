@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { formatRemainingTime } from '../time';
 
 @Component({
@@ -10,7 +18,7 @@ import { formatRemainingTime } from '../time';
       [class.countdown--urgent]="remaining().urgent"
       [class.countdown--expired]="remaining().expired"
     >
-      {{ remaining().text }}
+      {{ label() }}
     </span>
   `,
   styles: `
@@ -38,12 +46,22 @@ import { formatRemainingTime } from '../time';
 })
 export class Countdown {
   readonly expiresAt = input.required<string>();
+  /** Text after the remaining time while it runs, e.g. "left". */
+  readonly suffix = input('');
   readonly expiredChange = output<boolean>();
 
   private readonly nowMs = signal(Date.now());
   protected readonly remaining = computed(() =>
     formatRemainingTime(this.expiresAt(), this.nowMs()),
   );
+
+  protected readonly label = computed(() => {
+    const remaining = this.remaining();
+    const suffix = this.suffix();
+    return remaining.expired || suffix.length === 0
+      ? remaining.text
+      : `${remaining.text} ${suffix}`;
+  });
 
   constructor() {
     effect((onCleanup) => {

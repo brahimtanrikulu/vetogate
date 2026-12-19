@@ -171,7 +171,7 @@ class AuditChainTest {
                     .ruleId("read-only")
                     .policyVersion("2026-12-18.test@abcdef123456")
                     .detail("index", i)
-                    .detail("note", "UTF-8 check: işlem-" + i);
+                    .detail("note", "UTF-8 check: café-" + i);
             if (i == 2) {
                 builder.approvalId(UUID.randomUUID()).actor("approver-1");
             }

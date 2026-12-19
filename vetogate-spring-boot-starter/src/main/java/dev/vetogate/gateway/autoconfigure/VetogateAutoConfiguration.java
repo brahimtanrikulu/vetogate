@@ -1,6 +1,8 @@
 package dev.vetogate.gateway.autoconfigure;
 
+import dev.vetogate.gateway.approval.ApprovalContextController;
 import dev.vetogate.gateway.approval.ApprovalController;
+import dev.vetogate.gateway.approval.ApprovalDisplayProperties;
 import dev.vetogate.gateway.approval.ApprovalExceptionHandler;
 import dev.vetogate.gateway.approval.ApprovalProperties;
 import dev.vetogate.gateway.approval.ApprovalRepository;
@@ -69,6 +71,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @EnableConfigurationProperties({
         AgentIdentityProperties.class,
+        ApprovalDisplayProperties.class,
         ApprovalProperties.class,
         AuditProperties.class,
         BudgetProperties.class,
@@ -82,6 +85,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 })
 @Import({
         VetogateSchemaMigrator.class,
+        ApprovalContextController.class,
         ApprovalController.class,
         ApprovalExceptionHandler.class,
         ApprovalRepository.class,

@@ -7,8 +7,10 @@
   } @else {
     <header class="audit-header">
       <div class="audit-header__titles">
-        <h1 class="audit-header__title">Audit Log</h1>
-        <p class="audit-header__subtitle">Tamper-evident hash chain of gateway events</p>
+        <h1 class="audit-header__title">Audit log</h1>
+        <p class="audit-header__subtitle">
+          Everything the gateway did, in a chain that shows any change
+        </p>
       </div>
 
       <button
@@ -34,11 +36,7 @@
 
     @if (verifyResult(); as result) {
       @if (result.valid) {
-        <article
-          class="glass-card verify-card verify-card--valid"
-          role="status"
-          aria-live="polite"
-        >
+        <article class="glass-card verify-card verify-card--valid" role="status" aria-live="polite">
           <div class="verify-card__header">
             <h2 class="verify-card__title">
               Chain intact — {{ result.checked }} records, last seq {{ result.lastSeq ?? '—' }}
@@ -64,9 +62,7 @@
           aria-live="assertive"
         >
           <div class="verify-card__header">
-            <h2 class="verify-card__title">
-              Chain broken — seq {{ result.brokenAt?.seq ?? '—' }}
-            </h2>
+            <h2 class="verify-card__title">Chain broken — seq {{ result.brokenAt?.seq ?? '—' }}</h2>
             <span class="verify-card__time">
               Verified {{ formatDateTime(result.verifiedAt) }}
             </span>
@@ -77,11 +73,15 @@
             <dl class="verify-card__diff">
               <div class="verify-card__diff-item">
                 <dt>Expected</dt>
-                <dd><code class="mono">{{ safeText(broken.expected) }}</code></dd>
+                <dd>
+                  <code class="mono">{{ safeText(broken.expected) }}</code>
+                </dd>
               </div>
               <div class="verify-card__diff-item">
                 <dt>Actual</dt>
-                <dd><code class="mono">{{ safeText(broken.actual) }}</code></dd>
+                <dd>
+                  <code class="mono">{{ safeText(broken.actual) }}</code>
+                </dd>
               </div>
             </dl>
           }
@@ -133,99 +133,153 @@
       }
     </article>
 
-    <form class="glass-card filter-card" (submit)="onSearchSubmit($event)" novalidate>
-      <div class="filter-grid">
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-type">Event type</label>
-          <select
-            id="audit-filter-type"
-            class="field-select"
-            [value]="filterType()"
-            (change)="onFilterTypeChange($event)"
+    <section class="glass-card filters" aria-label="Filter events">
+      <div class="ranges" role="group" aria-label="Time range">
+        @for (range of timeRanges; track range.value) {
+          <button
+            type="button"
+            class="range"
+            [class.range--active]="timeRange() === range.value"
+            [attr.aria-pressed]="timeRange() === range.value"
+            (click)="selectTimeRange(range.value)"
           >
-            <option value="">All event types</option>
-            @for (option of eventTypeOptions; track option.value) {
-              <option [value]="option.value">{{ option.label }}</option>
-            }
-          </select>
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-agent">Agent</label>
-          <input
-            id="audit-filter-agent"
-            type="text"
-            class="field-input"
-            placeholder="e.g. support-agent"
-            [value]="filterAgent()"
-            (input)="onFilterAgentInput($event)"
-          />
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-tool">Tool</label>
-          <input
-            id="audit-filter-tool"
-            type="text"
-            class="field-input"
-            placeholder="e.g. billing.refund_payment"
-            [value]="filterTool()"
-            (input)="onFilterToolInput($event)"
-          />
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-correlation">Correlation ID</label>
-          <input
-            id="audit-filter-correlation"
-            type="text"
-            class="field-input"
-            placeholder="e.g. corr-123"
-            [value]="filterCorrelationId()"
-            (input)="onFilterCorrelationInput($event)"
-          />
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-approval">Approval ID</label>
-          <input
-            id="audit-filter-approval"
-            type="text"
-            class="field-input"
-            placeholder="UUID"
-            [value]="filterApprovalId()"
-            (input)="onFilterApprovalInput($event)"
-          />
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-from">From</label>
-          <input
-            id="audit-filter-from"
-            type="datetime-local"
-            class="field-input"
-            [value]="filterFrom()"
-            (input)="onFilterFromInput($event)"
-          />
-        </div>
-
-        <div class="form-field">
-          <label class="field-label" for="audit-filter-to">To</label>
-          <input
-            id="audit-filter-to"
-            type="datetime-local"
-            class="field-input"
-            [value]="filterTo()"
-            (input)="onFilterToInput($event)"
-          />
-        </div>
+            {{ range.label }}
+          </button>
+        }
       </div>
 
-      <div class="filter-actions">
-        <button type="submit" class="btn btn--primary">Search</button>
-        <button type="button" class="btn btn--ghost" (click)="onClearFilters()">Clear</button>
-      </div>
-    </form>
+      <form class="filters__form" (submit)="onSearchSubmit($event)" novalidate>
+        @if (timeRange() === 'custom') {
+          <div class="filters__row filters__row--dates">
+            <div class="form-field">
+              <label class="field-label" for="audit-filter-from">From</label>
+              <input
+                id="audit-filter-from"
+                type="datetime-local"
+                class="field-input"
+                [value]="filterFrom()"
+                (input)="onFilterFromInput($event)"
+              />
+            </div>
+            <div class="form-field">
+              <label class="field-label" for="audit-filter-to">To</label>
+              <input
+                id="audit-filter-to"
+                type="datetime-local"
+                class="field-input"
+                [value]="filterTo()"
+                (input)="onFilterToInput($event)"
+              />
+            </div>
+          </div>
+        }
+
+        <div class="filters__row">
+          <div class="form-field">
+            <label class="field-label" for="audit-filter-type">What happened</label>
+            <select
+              id="audit-filter-type"
+              class="field-select"
+              [value]="filterType()"
+              (change)="onFilterTypeChange($event)"
+            >
+              <option value="">Everything</option>
+              @for (group of eventTypeGroups; track group.label) {
+                <optgroup [label]="group.label">
+                  @for (option of group.options; track option.value) {
+                    <option [value]="option.value">{{ option.label }}</option>
+                  }
+                </optgroup>
+              }
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="audit-filter-tool">Tool</label>
+            <input
+              id="audit-filter-tool"
+              type="search"
+              class="field-input"
+              placeholder="e.g. payments.refund_payment"
+              [value]="filterTool()"
+              (input)="onFilterToolInput($event)"
+            />
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="audit-filter-agent">Agent</label>
+            <input
+              id="audit-filter-agent"
+              type="search"
+              class="field-input"
+              placeholder="e.g. demo-agent"
+              [value]="filterAgent()"
+              (input)="onFilterAgentInput($event)"
+            />
+          </div>
+
+          <button type="submit" class="btn btn--primary filters__apply">Apply</button>
+        </div>
+
+        <button
+          type="button"
+          class="filters__more"
+          [attr.aria-expanded]="moreOpen()"
+          (click)="toggleMore()"
+        >
+          {{ moreOpen() ? 'Fewer filters' : 'More filters' }}
+        </button>
+
+        @if (moreOpen()) {
+          <div class="filters__row filters__row--more">
+            <div class="form-field">
+              <label class="field-label" for="audit-filter-correlation"
+                >Request (correlation ID)</label
+              >
+              <input
+                id="audit-filter-correlation"
+                type="search"
+                class="field-input mono"
+                placeholder="Paste an ID"
+                [value]="filterCorrelationId()"
+                (input)="onFilterCorrelationInput($event)"
+              />
+            </div>
+            <div class="form-field">
+              <label class="field-label" for="audit-filter-approval">Approval ID</label>
+              <input
+                id="audit-filter-approval"
+                type="search"
+                class="field-input mono"
+                placeholder="Paste an ID"
+                [value]="filterApprovalId()"
+                (input)="onFilterApprovalInput($event)"
+              />
+            </div>
+          </div>
+        }
+      </form>
+
+      @if (activeFilters().length > 0) {
+        <div class="active-filters" aria-label="Active filters">
+          <span class="active-filters__label">Showing only</span>
+          @for (chip of activeFilters(); track chip.key) {
+            <span class="filter-chip">
+              <span class="filter-chip__text">{{ chip.label }}</span>
+              <button
+                type="button"
+                class="filter-chip__remove"
+                [attr.aria-label]="'Remove filter ' + chip.label"
+                (click)="removeFilter(chip.key)"
+              >
+                ×
+              </button>
+            </span>
+          }
+          <button type="button" class="filters__clear" (click)="onClearFilters()">Clear all</button>
+        </div>
+      }
+    </section>
 
     @if (eventsError(); as errorMessage) {
       <div class="alert alert--error error-banner" role="alert" aria-live="polite">
@@ -374,6 +428,27 @@
                   </div>
                 </dl>
 
+                <div class="row-actions">
+                  @if (row.rawCorrelationId; as correlationId) {
+                    <button
+                      type="button"
+                      class="btn btn--ghost btn--small"
+                      (click)="filterBy('correlationId', correlationId)"
+                    >
+                      Show only this request
+                    </button>
+                  }
+                  @if (row.rawTool; as tool) {
+                    <button
+                      type="button"
+                      class="btn btn--ghost btn--small"
+                      (click)="filterBy('tool', tool)"
+                    >
+                      Show only this tool
+                    </button>
+                  }
+                </div>
+
                 <div class="details-block">
                   <h3 class="details-block__title">Details</h3>
                   <pre class="code-block"><code>{{ row.detailsText }}</code></pre>
@@ -382,11 +457,15 @@
                 <dl class="hash-block">
                   <div class="kv-item">
                     <dt>Hash</dt>
-                    <dd><code class="mono hash-value">{{ row.hash }}</code></dd>
+                    <dd>
+                      <code class="mono hash-value">{{ row.hash }}</code>
+                    </dd>
                   </div>
                   <div class="kv-item">
                     <dt>Previous hash</dt>
-                    <dd><code class="mono hash-value">{{ row.prevHash }}</code></dd>
+                    <dd>
+                      <code class="mono hash-value">{{ row.prevHash }}</code>
+                    </dd>
                   </div>
                 </dl>
               </div>

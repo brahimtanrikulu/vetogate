@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Plain-language approval screen.** Requests read as questions ("Refund 5,000.00 to account
+  ACC-9?") with labelled facts, the policy rule's description and a countdown. "Waiting" and
+  "Decided" tabs replace the five status filters; list and request sit side by side on wide screens
+  and one at a time on phones. Rejecting offers ready-made reasons. Technical IDs and raw arguments
+  moved under "Technical details".
+- **Sign-in and account.** The login page offers the company account (OIDC) or, in demo mode only,
+  a demo person picker without passwords. Pasting a raw JWT is gone. An account menu shows who is
+  signed in, what they may do, the workspace and when the session ends. A person who is already
+  signed in skips the login page.
+- **Audit log filters.** Time-range chips (last hour, 24 hours, 7 days, custom), a "What happened"
+  list grouped into tool calls, approvals and system events with plain labels, active filters shown
+  as removable chips, and "Show only this request/tool" from any row. Correlation and approval IDs
+  moved under "More filters".
+- The demo identity provider has its own sign-in page that lists the demo accounts.
+- The demo agent keeps one gateway session per customer conversation (`X-Gateway-Session`).
+
+### Added
+- `vetogate.approval.display` (and Helm `approvalDisplay`): per-tool sentence template, label,
+  approve-button text, labelled fields with money/number format, `untrusted-content` flag, and
+  agent display names (ADR-014).
+- `GET /api/approvals/display` and `GET /api/approvals/{id}/context` (approve scope): rule
+  description and the earlier calls of the same session (tool, time, outcome only), with a flag when
+  one of them read outside content.
+- Index on `audit_events (session_id, seq)` (migration V5).
+
+### Removed
+- Unused `StatusBadge` component and unused global CSS classes.
+
+### Fixed
+- An approved request that has not run yet no longer shows "Running now"; it runs when the
+  assistant checks back.
+
 ## 0.2.0 — post-MVP (19 December 2026)
 
 ### Added
