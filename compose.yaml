@@ -29,12 +29,12 @@ services:
       timeout: 5s
       retries: 10
 
-  fake-payments:
-    image: vetogate/fake-payments:dev
+  demo-payments:
+    image: vetogate/demo-payments:dev
     build:
       context: .
       dockerfile: Dockerfile
-      target: fake-payments
+      target: demo-payments
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "8081"]
       interval: 5s
@@ -60,7 +60,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      fake-payments:
+      demo-payments:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/api/ui/config"]

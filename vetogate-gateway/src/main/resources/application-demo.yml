@@ -28,12 +28,13 @@ vetogate:
     dev-login: true
   upstreams:
     payments:
-      url: ${VETOGATE_PAYMENTS_URL:http://fake-payments:8081/mcp}
+      url: ${VETOGATE_PAYMENTS_URL:http://demo-payments:8081/mcp}
     db:
-      # The gateway starts the fake database as a child process and communicates over stdio.
+      # The gateway starts the demo customer database as a child process and communicates over stdio.
       # Uses the JVM running the gateway.
       command: ${java.home}/bin/java
       args:
         - -jar
-        - /app/fake-db.jar
+        - /app/demo-tools.jar
+        - customers
         - --spring.profiles.active=stdio

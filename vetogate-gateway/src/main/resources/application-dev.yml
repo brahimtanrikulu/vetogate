@@ -31,11 +31,12 @@ vetogate:
     payments:
       url: http://localhost:8081/mcp
     db:
-      # The gateway starts the fake database as a child process and communicates over stdio.
+      # The gateway starts the demo customer database as a child process and communicates over stdio.
       # First run: ./mvnw install -DskipTests (produces the exec jar).
       # Uses the JVM running the gateway (java on PATH may be a different version).
       command: ${java.home}/bin/java
       args:
         - -jar
-        - ../vetogate-fake-db/target/vetogate-fake-db-0.3.0-exec.jar
+        - ../vetogate-demo-tools/target/vetogate-demo-tools-0.3.0-exec.jar
+        - customers
         - --spring.profiles.active=stdio

@@ -1,4 +1,4 @@
-package dev.vetogate.fakepayments;
+package dev.vetogate.demotools.payments;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -10,7 +10,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 /**
- * Fake payment tools. No real money moves; in-memory balances are updated instead.
+ * Demo payment tools. No real money moves; in-memory balances are updated instead.
  * {@code refund_payment} is the tool the gateway must block in the demo scenario.
  */
 @Component

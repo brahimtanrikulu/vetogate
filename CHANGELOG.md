@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `vetogate-fake-db` and `vetogate-fake-payments` are merged into one `vetogate-demo-tools` module
+  (packages `dev.vetogate.demotools.customers` and `.payments`). One jar runs either server:
+  `java -jar vetogate-demo-tools-exec.jar customers|payments`. The compose service and image are
+  now `demo-payments` (`vetogate/demo-payments:dev`); the gateway image ships `/app/demo-tools.jar`.
+
 ## 0.3.0 — plain-language approvals (19 December 2026)
 
 ### Changed

@@ -3,10 +3,10 @@ server:
 
 spring:
   application:
-    name: vetogate-fake-db
+    name: vetogate-demo-customers
   ai:
     mcp:
       server:
-        name: fake-db
+        name: demo-customers
         version: 0.3.0
         protocol: MODERN

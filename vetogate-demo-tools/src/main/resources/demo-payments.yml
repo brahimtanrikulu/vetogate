@@ -3,10 +3,10 @@ server:
 
 spring:
   application:
-    name: vetogate-fake-payments
+    name: vetogate-demo-payments
   ai:
     mcp:
       server:
-        name: fake-payments
+        name: demo-payments
         version: 0.3.0
         protocol: MODERN

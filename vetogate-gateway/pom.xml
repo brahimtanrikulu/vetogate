@@ -65,13 +65,7 @@
         </dependency>
         <dependency>
             <groupId>dev.vetogate</groupId>
-            <artifactId>vetogate-fake-payments</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>dev.vetogate</groupId>
-            <artifactId>vetogate-fake-db</artifactId>
+            <artifactId>vetogate-demo-tools</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

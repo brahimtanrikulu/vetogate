@@ -38,8 +38,8 @@ import org.springframework.test.context.DynamicPropertySource;
 /**
  * Phase 1: end-to-end agent → gateway → two upstreams over MCP 2026-07-28.
  * <ul>
- * <li>{@code payments}: HTTP upstream (fake payments server in the same JVM).</li>
- * <li>{@code db}: stdio upstream (fake database in a separate JVM spawned by the gateway).</li>
+ * <li>{@code payments}: HTTP upstream (demo payments server in the same JVM).</li>
+ * <li>{@code db}: stdio upstream (demo customer database in a separate JVM spawned by the gateway).</li>
  * </ul>
  * The agent uses a real modern MCP client authenticating to the gateway with a JWT.
  */
@@ -58,7 +58,7 @@ class GatewayFederationTest {
         payments = TestUpstreams.startPayments();
         registry.add("vetogate.upstreams.payments.url", () -> TestUpstreams.url(payments));
         registry.add("vetogate.upstreams.db.command", TestUpstreams::javaCommand);
-        List<String> args = TestUpstreams.fakeDbStdioArgs();
+        List<String> args = TestUpstreams.customersStdioArgs();
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
             registry.add("vetogate.upstreams.db.args[" + i + "]", () -> arg);

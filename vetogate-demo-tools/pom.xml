@@ -10,9 +10,9 @@
         <version>0.3.0</version>
     </parent>
 
-    <artifactId>vetogate-fake-db</artifactId>
-    <name>Vetogate :: Fake DB MCP</name>
-    <description>Fake customer database MCP server for demos and tests (HTTP or stdio)</description>
+    <artifactId>vetogate-demo-tools</artifactId>
+    <name>Vetogate :: Demo Tools MCP</name>
+    <description>Demo MCP servers (customers over HTTP or stdio, payments over HTTP) for demos and tests</description>
 
     <dependencies>
         <dependency>
@@ -34,6 +34,7 @@
                 <configuration>
                     <!-- Keep the main jar plain; gateway tests depend on this module. -->
                     <classifier>exec</classifier>
+                    <mainClass>dev.vetogate.demotools.DemoTools</mainClass>
                 </configuration>
             </plugin>
         </plugins>

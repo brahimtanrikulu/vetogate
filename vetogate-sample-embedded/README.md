@@ -72,7 +72,7 @@ does with public sample values.
 ## How to run
 
 Requirements: **JDK 25** and **Docker** (Testcontainers starts PostgreSQL and Redis automatically;
-`vetogate-fake-payments` starts in-process during the test).
+the demo payments server from `vetogate-demo-tools` starts in-process during the test).
 
 ```bash
 ./mvnw -pl vetogate-sample-embedded -am verify

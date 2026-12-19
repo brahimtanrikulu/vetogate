@@ -1,24 +1,24 @@
 # Local chart test with kind
 
 Installs the chart on a local [kind](https://kind.sigs.k8s.io/) cluster together with demo
-PostgreSQL, Redis, fake-payments and the demo identity provider, then runs the demo agent as a Job.
+PostgreSQL, Redis, demo-payments and the demo identity provider, then runs the demo agent as a Job.
 Everything stays on this machine; port-forwards bind to `127.0.0.1` only.
 All secrets in these files are public demo values. **Never use them in production.**
 
 Files:
-- `infra.yaml`: demo Secrets, PostgreSQL, Redis, fake-payments, demo IdP.
+- `infra.yaml`: demo Secrets, PostgreSQL, Redis, demo-payments, demo IdP.
 - `values-kind.yaml`: chart values (two replicas, OIDC, PII masking, PDB, NetworkPolicy, the
-  bundled fake database as a stdio upstream through `extraEnv`).
+  bundled demo customer database as a stdio upstream through `extraEnv`).
 - `demo-agent-job.yaml`: the demo agent with client-credentials tokens from the demo IdP.
 
 ## Run
 
 ```bash
 # Build the images from the repository root.
-docker compose -f compose.yaml -f compose.oidc.yaml build gateway fake-payments demo-agent idp
+docker compose -f compose.yaml -f compose.oidc.yaml build gateway demo-payments demo-agent idp
 
 kind create cluster --name vetogate
-for image in vetogate/gateway:dev vetogate/fake-payments:dev vetogate/demo-idp:dev vetogate/demo-agent:dev; do
+for image in vetogate/gateway:dev vetogate/demo-payments:dev vetogate/demo-idp:dev vetogate/demo-agent:dev; do
   kind load docker-image --name vetogate "$image"
 done
 
@@ -61,7 +61,7 @@ kind delete cluster --name vetogate
 - First install failed with `CreateContainerConfigError`: the image used a named user, so the
   kubelet could not verify `runAsNonRoot`. Fixed by a numeric `USER 10001:10001` in the Dockerfile
   and explicit `runAsUser`/`runAsGroup` in the chart.
-- NetworkPolicy is enforced: the gateway reaches the IdP and fake-payments, while the Kubernetes
+- NetworkPolicy is enforced: the gateway reaches the IdP and demo-payments, while the Kubernetes
   API and the internet time out.
 - Demo agent: catalog from both upstreams (HTTP payments, stdio database), PII masked, injected
   refund held and rejected in the UI, 1500 refund approved and executed, loop breaker tripped on

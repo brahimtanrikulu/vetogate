@@ -4,8 +4,8 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import dev.vetogate.fakedb.FakeDbApplication;
-import dev.vetogate.fakepayments.FakePaymentsApplication;
+import dev.vetogate.demotools.customers.CustomerServerApplication;
+import dev.vetogate.demotools.payments.PaymentServerApplication;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,16 +17,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Fake upstreams for tests.
+ * Demo upstreams for tests.
  * <ul>
- * <li>fake-payments: in the same JVM, over HTTP.</li>
- * <li>fake-db: in a separate JVM spawned by the gateway as a child process, over stdio.</li>
+ * <li>demo-payments: in the same JVM, over HTTP.</li>
+ * <li>demo-customers: in a separate JVM spawned by the gateway as a child process, over stdio.</li>
  * </ul>
  */
 public final class TestUpstreams {
 
     /**
-     * Fake servers do not require authentication, a database, or the Vetogate gateway itself.
+     * Demo servers do not require authentication, a database, or the Vetogate gateway itself.
      * Because the starter's security, JDBC, and Vetogate auto-configurations share the test
      * classpath, they are excluded here (Spring Boot's {@code FlywayAutoConfiguration} is no longer
      * on the gateway classpath; excluding a missing class by name is harmless).
@@ -47,23 +47,23 @@ public final class TestUpstreams {
 
     public static final String NO_DOCKER_COMPOSE = "--spring.docker.compose.enabled=false";
 
-    /** Keeps the fake upstreams from pushing OTLP metrics to localhost:4318 during tests. */
+    /** Keeps the demo upstreams from pushing OTLP metrics to localhost:4318 during tests. */
     public static final String NO_OTLP = "--management.otlp.metrics.export.enabled=false";
 
     private TestUpstreams() {
     }
 
-    /** Starts fake-payments on a random port and records incoming correlation headers. */
+    /** Starts demo-payments on a random port and records incoming correlation headers. */
     public static ConfigurableApplicationContext startPayments() {
-        return new SpringApplicationBuilder(FakePaymentsApplication.class, HeaderRecorder.class)
-                .properties("spring.config.name=" + FakePaymentsApplication.CONFIG_NAME)
+        return new SpringApplicationBuilder(PaymentServerApplication.class, HeaderRecorder.class)
+                .properties("spring.config.name=" + PaymentServerApplication.CONFIG_NAME)
                 .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE, NO_OTLP);
     }
 
-    /** Starts fake-db on a random port over HTTP and records incoming correlation headers. */
+    /** Starts demo-customers on a random port over HTTP and records incoming correlation headers. */
     public static ConfigurableApplicationContext startDb() {
-        return new SpringApplicationBuilder(FakeDbApplication.class, HeaderRecorder.class)
-                .properties("spring.config.name=" + FakeDbApplication.CONFIG_NAME)
+        return new SpringApplicationBuilder(CustomerServerApplication.class, HeaderRecorder.class)
+                .properties("spring.config.name=" + CustomerServerApplication.CONFIG_NAME)
                 .run("--server.port=0", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE, NO_OTLP);
     }
 
@@ -71,13 +71,13 @@ public final class TestUpstreams {
         return "http://localhost:" + app.getEnvironment().getProperty("local.server.port") + "/mcp";
     }
 
-    /** Command to launch fake-db in stdio mode using the current JVM's java executable and classpath. */
+    /** Command to launch demo-customers in stdio mode using the current JVM's java executable and classpath. */
     public static String javaCommand() {
         return ProcessHandle.current().info().command().orElse("java");
     }
 
-    public static List<String> fakeDbStdioArgs() {
-        return List.of("-cp", System.getProperty("java.class.path"), FakeDbApplication.class.getName(),
+    public static List<String> customersStdioArgs() {
+        return List.of("-cp", System.getProperty("java.class.path"), CustomerServerApplication.class.getName(),
                 "--spring.profiles.active=stdio", NO_SECURITY, NO_VETOGATE, NO_DOCKER_COMPOSE, NO_OTLP);
     }
 
