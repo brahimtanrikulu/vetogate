@@ -35,5 +35,5 @@ vetogate:
       command: ${java.home}/bin/java
       args:
         - -jar
-        - ../vetogate-fake-db/target/vetogate-fake-db-0.1.0-exec.jar
+        - ../vetogate-fake-db/target/vetogate-fake-db-0.2.0-exec.jar
         - --spring.profiles.active=stdio

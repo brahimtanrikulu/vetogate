@@ -168,7 +168,7 @@ Running the modules without Docker images (three terminals, after `./mvnw instal
 <dependency>
     <groupId>dev.vetogate</groupId>
     <artifactId>vetogate-spring-boot-starter</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
@@ -296,10 +296,11 @@ docs/
 🚧 **Early development.** Phases 0–6 are done: authenticated unified catalog, YAML policy,
 schema pinning, durable human approval with a review screen, budgets and loop breaker, a
 hash-chained audit log with an independent verifier, a one-command demo with an end-to-end
-prompt-injection scenario, and an embeddable Spring Boot starter. First version: tag `v0.1.0`,
-release notes in [CHANGELOG.md](CHANGELOG.md).
-After 0.1.0 the post-MVP list is done on `main` (unreleased): OIDC sign-in, Slack approval, PII
-masking, OPA adapter, tracing, Helm chart and multi-tenant mode, plus hardening (stuck executions,
-Redis Cluster keys, sliding window, dedicated JWT decoder, configurable MCP path, no package cycles).
-Details: [docs/phase-8/result.md](docs/phase-8/result.md).
+prompt-injection scenario, and an embeddable Spring Boot starter. First version: tag `v0.1.0`.
+Version 0.2.0 (tag `v0.2.0`) adds the post-MVP list: OIDC sign-in with silent renewal and IdP
+logout, Slack approval, PII masking, OPA adapter, tracing (also through `_meta`), Helm chart
+(tested on local kind) and multi-tenant mode, plus hardening (stuck executions, atomic budget
+scopes on Redis Cluster, sliding window, dedicated JWT decoder, configurable MCP path, no package
+cycles). Release notes in [CHANGELOG.md](CHANGELOG.md); details in
+[docs/phase-8/result.md](docs/phase-8/result.md).
 Not yet suitable for production use.

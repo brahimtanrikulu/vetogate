@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (post-MVP, on `main`)
+## 0.2.0 — post-MVP (19 December 2026)
 
 ### Added
 - **OIDC sign-in for approvers** (Authorization Code + PKCE, public client). `vetogate.ui.oidc.*`
@@ -39,6 +39,9 @@
 - Approval screen: an expired SSO session is renewed once with `prompt=none`; "Sign out" also ends
   the IdP session (RP-initiated logout). The demo IdP allows the post-logout redirect and answers
   `login_required` to silent requests.
+- Demo agent: with client-credentials tokens (OIDC demo, kind) the circuit reset and audit steps
+  are skipped with an explanation instead of failing with HTTP 401; they need admin and auditor
+  tokens.
 - Budget scopes (session, agent, user) are now checked and consumed in one atomic Redis script:
   a rejected call no longer consumes and rolls back other scopes. New
   `vetogate.budget.key-sharding` (`tenant` default: one Redis Cluster slot per tenant; `scope`:

@@ -127,7 +127,7 @@ public class DemoAgentApplication {
                                     (request, headers, context) ->
                                             headers.set("Authorization", "Bearer " + tokenSupplier.get())))
                             .build())
-                    .clientInfo(McpSchema.Implementation.builder(agentId, "0.1.0").build())
+                    .clientInfo(McpSchema.Implementation.builder(agentId, "0.2.0").build())
                     // Must be longer than the gateway's synchronous approval wait.
                     .roundTimeout(callTimeout)
                     .callTimeout(callTimeout)
@@ -151,11 +151,18 @@ public class DemoAgentApplication {
             }
 
             if (!skipLoop) {
-                runLoopAndResetScenario(gateway, gatewayUrl, secret, agentId, autoDecide);
+                runLoopAndResetScenario(gateway, gatewayUrl, secret, agentId, autoDecide, !clientCredentialsMode);
             }
 
             if (!skipAudit) {
-                runAuditScenario(gatewayUrl, secret, autoDecide);
+                if (clientCredentialsMode) {
+                    out.println("9) Audit chain");
+                    out.println("   Skipped: verifying the chain needs an auditor token, and this agent only has its "
+                            + "own client-credentials token. Use 'Verify chain' on the approval screen's Audit page.");
+                }
+                else {
+                    runAuditScenario(gatewayUrl, secret, autoDecide);
+                }
             }
         };
     }
@@ -370,7 +377,8 @@ public class DemoAgentApplication {
             String gatewayUrl,
             String secret,
             String agentId,
-            boolean autoDecide) throws Exception {
+            boolean autoDecide,
+            boolean devTokens) throws Exception {
         out.println("7) Loop scenario");
         Map<String, Object> args = Map.of("customerId", "C-2");
         boolean tripped = false;
@@ -395,6 +403,12 @@ public class DemoAgentApplication {
         }
 
         out.println("8) Manual reset");
+        if (!devTokens) {
+            out.println("   Skipped: resetting a circuit needs an admin token (vetogate:admin), and this agent only "
+                    + "has its own client-credentials token. An admin can call DELETE /api/circuits/{id}; "
+                    + "otherwise the circuit closes after its cooldown.");
+            return;
+        }
         String baseUrl = apiBaseUrl(gatewayUrl);
         String adminToken = devAdminToken(secret, "demo-admin", Duration.ofMinutes(5));
         try (HttpClient http = HttpClient.newHttpClient()) {
