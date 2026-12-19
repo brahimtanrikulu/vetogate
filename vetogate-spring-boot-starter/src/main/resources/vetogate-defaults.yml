@@ -9,7 +9,7 @@ spring:
     mcp:
       server:
         name: vetogate
-        version: 0.1.0
+        version: 0.2.0
         protocol: MODERN
         # Upstream tools are published exclusively through GatewayToolRepository.
         tool-callback-converter: false

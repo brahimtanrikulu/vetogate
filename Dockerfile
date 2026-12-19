@@ -19,21 +19,21 @@ WORKDIR /app
 USER 10001:10001
 
 FROM runtime-base AS gateway
-COPY --from=build --chown=vetogate:vetogate /src/vetogate-gateway/target/vetogate-gateway-0.1.0.jar /app/gateway.jar
-COPY --from=build --chown=vetogate:vetogate /src/vetogate-fake-db/target/vetogate-fake-db-0.1.0-exec.jar /app/fake-db.jar
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-gateway/target/vetogate-gateway-0.2.0.jar /app/gateway.jar
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-fake-db/target/vetogate-fake-db-0.2.0-exec.jar /app/fake-db.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/gateway.jar", "--spring.profiles.active=demo"]
 
 FROM runtime-base AS fake-payments
-COPY --from=build --chown=vetogate:vetogate /src/vetogate-fake-payments/target/vetogate-fake-payments-0.1.0-exec.jar /app/fake-payments.jar
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-fake-payments/target/vetogate-fake-payments-0.2.0-exec.jar /app/fake-payments.jar
 EXPOSE 8081
 ENTRYPOINT ["java", "-jar", "/app/fake-payments.jar"]
 
 FROM runtime-base AS demo-idp
-COPY --from=build --chown=vetogate:vetogate /src/vetogate-demo-idp/target/vetogate-demo-idp-0.1.0-exec.jar /app/demo-idp.jar
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-demo-idp/target/vetogate-demo-idp-0.2.0-exec.jar /app/demo-idp.jar
 EXPOSE 9000
 ENTRYPOINT ["java", "-jar", "/app/demo-idp.jar"]
 
 FROM runtime-base AS demo-agent
-COPY --from=build --chown=vetogate:vetogate /src/vetogate-demo-agent/target/vetogate-demo-agent-0.1.0.jar /app/demo-agent.jar
+COPY --from=build --chown=vetogate:vetogate /src/vetogate-demo-agent/target/vetogate-demo-agent-0.2.0.jar /app/demo-agent.jar
 ENTRYPOINT ["java", "-jar", "/app/demo-agent.jar"]

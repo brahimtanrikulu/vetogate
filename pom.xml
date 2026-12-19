@@ -13,7 +13,7 @@
 
     <groupId>dev.vetogate</groupId>
     <artifactId>vetogate-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <packaging>pom</packaging>
     <name>Vetogate</name>
     <description>MCP security and human-approval gateway</description>
