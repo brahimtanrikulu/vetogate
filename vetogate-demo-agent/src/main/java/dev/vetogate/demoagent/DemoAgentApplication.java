@@ -137,7 +137,7 @@ public class DemoAgentApplication {
                                         headers.set(SESSION_HEADER, CONVERSATION.get());
                                     }))
                             .build())
-                    .clientInfo(McpSchema.Implementation.builder(agentId, "0.3.0").build())
+                    .clientInfo(McpSchema.Implementation.builder(agentId, "0.3.1").build())
                     // Must be longer than the gateway's synchronous approval wait.
                     .roundTimeout(callTimeout)
                     .callTimeout(callTimeout)

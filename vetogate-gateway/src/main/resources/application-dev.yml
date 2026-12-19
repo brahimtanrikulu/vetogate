@@ -37,6 +37,6 @@ vetogate:
       command: ${java.home}/bin/java
       args:
         - -jar
-        - ../vetogate-demo-tools/target/vetogate-demo-tools-0.3.0-exec.jar
+        - ../vetogate-demo-tools/target/vetogate-demo-tools-0.3.1-exec.jar
         - customers
         - --spring.profiles.active=stdio

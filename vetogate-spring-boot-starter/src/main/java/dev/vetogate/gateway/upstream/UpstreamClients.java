@@ -57,7 +57,7 @@ public class UpstreamClients implements DisposableBean {
         try {
             properties.upstreams().forEach((name, upstream) -> clients.put(name, McpClient
                     .sync(transport(name, upstream))
-                    .clientInfo(McpSchema.Implementation.builder("vetogate", "0.3.0").build())
+                    .clientInfo(McpSchema.Implementation.builder("vetogate", "0.3.1").build())
                     .transportContextProvider(this::currentContext)
                     .build()));
         }
