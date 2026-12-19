@@ -71,7 +71,7 @@ Cursor, a Python agent) is used, that protection disappears. Vetogate sits
 | ⚖️ | Open Policy Agent adapter (Rego), fail-closed | ✅ Post-MVP ([ADR-011](docs/adr/ADR-011-opa-adapter.md)) |
 | 🔭 | Tracing via Micrometer Observation, OTLP export to OpenTelemetry | ✅ Post-MVP ([ADR-012](docs/adr/ADR-012-tracing.md)) |
 | ☸️ | Helm chart for Kubernetes | ✅ Post-MVP ([chart](deploy/helm/vetogate/README.md)) |
-| 🏢 | Multi-tenant mode: per-tenant policy, upstreams, budgets, approvals, audit view | ✅ Post-MVP ([ADR-013](docs/adr/ADR-013-multi-tenancy.md)) |
+| 🏢 | Multi-tenant mode: per-tenant policy, upstreams, budgets, approvals, audit view (logical isolation; one Helm release per tenant for physical isolation) | ✅ Post-MVP ([ADR-013](docs/adr/ADR-013-multi-tenancy.md)) |
 
 Detailed plan: [docs/ROADMAP.md](docs/ROADMAP.md)
 
@@ -192,7 +192,7 @@ Running the modules without Docker images (three terminals, after `./mvnw instal
 <dependency>
     <groupId>dev.vetogate</groupId>
     <artifactId>vetogate-spring-boot-starter</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 ```
 
@@ -328,4 +328,5 @@ cycles). Release notes in [CHANGELOG.md](CHANGELOG.md); details in
 [docs/phase-8/result.md](docs/phase-8/result.md).
 Version 0.3.0 (tag `v0.3.0`) makes the approval screen readable for non-developers, adds
 company or demo sign-in with an account menu and simpler audit log filters.
+Version 0.3.1 merges the two demo MCP servers into one `vetogate-demo-tools` module.
 Not yet suitable for production use.

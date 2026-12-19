@@ -1,6 +1,6 @@
 # AgentGate4J — phased roadmap
 
-Status: 19 December 2026, Phases 0–6 done; Phase 7: starter, v0.1.0 tag, post-MVP list released as v0.2.0; plain-language approval UI released as v0.3.0; known gaps closed on 19 December (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`, chart tested on local kind); publishing is not planned for now (stays local/private). Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
+Status: 19 December 2026, Phases 0–6 done; Phase 7: starter, v0.1.0 tag, post-MVP list released as v0.2.0; plain-language approval UI released as v0.3.0, demo tools merged in v0.3.1; known gaps closed on 19 December (OIDC session renewal and IdP logout, atomic budget scopes, trace context in `_meta`, chart tested on local kind); publishing is not planned for now (stays local/private). Written on 17 December 2026 before any code; for background and sources: [RESEARCH.md](RESEARCH.md).
 
 ## Rules
 
@@ -76,7 +76,7 @@ To do:
 - Unified tool catalog. Tools are namespaced as `server.tool`, name
   collisions are prevented.
 - `server/discover` and `tools/list` merging.
-- Two fake MCP servers:
+- Two fake MCP servers (merged into `vetogate-demo-tools` in 0.3.1: `customers` and `payments`):
   - `fake-db`: `read_customer`, `delete_customer`
   - `fake-payments`: `get_balance`, `refund_payment`
 - Agent identity: JWT (Spring Security), `agent_id` and `on_behalf_of` claims.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — demo tools module (19 December 2026)
 
 ### Changed
 - `vetogate-fake-db` and `vetogate-fake-payments` are merged into one `vetogate-demo-tools` module
