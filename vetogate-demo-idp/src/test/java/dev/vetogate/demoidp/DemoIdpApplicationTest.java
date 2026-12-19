@@ -49,6 +49,26 @@ class DemoIdpApplicationTest {
     RegisteredClientRepository clients;
 
     @Test
+    void loginPageIsTheCompanyStyleDemoPageWithCsrfField() throws Exception {
+        MvcResult result = mockMvc.perform(get("/login").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andReturn();
+        String html = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html)
+                .contains("Use your company account")
+                .contains("name=\"username\"")
+                .contains("name=\"password\"")
+                .contains("name=\"_csrf\"")
+                .contains("Demo accounts");
+
+        MvcResult failed = mockMvc.perform(get("/login").param("error", "").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(failed.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .contains("Wrong username or password.");
+    }
+
+    @Test
     void oidcDiscoveryDocumentExposesIssuerEndpointsAndPkceS256() throws Exception {
         MvcResult result = mockMvc.perform(get("/.well-known/openid-configuration"))
                 .andExpect(status().isOk())

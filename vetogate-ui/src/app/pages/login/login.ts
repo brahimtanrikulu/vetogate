@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApprovalApi } from '../../core/approval-api';
@@ -6,6 +13,22 @@ import { AuthService, sanitizeReturnUrl } from '../../core/auth.service';
 import { OidcConfig } from '../../core/models';
 import { OidcService } from '../../core/oidc.service';
 import { parseApiError } from '../../core/problem';
+
+/** A ready-made demo person; matches the demo identity provider's accounts. */
+export interface DemoPerson {
+  readonly name: string;
+  readonly description: string;
+  readonly auditor: boolean;
+}
+
+export const DEMO_PEOPLE: readonly DemoPerson[] = [
+  { name: 'mehmet', description: 'Approver and auditor', auditor: true },
+  {
+    name: 'ayse',
+    description: 'Approver. The assistant works for ayse, so ayse cannot approve its requests.',
+    auditor: false,
+  },
+];
 
 @Component({
   selector: 'app-login-page',
@@ -30,15 +53,18 @@ export class LoginPage implements OnInit {
   protected readonly oidcError = signal<string | null>(null);
   protected readonly sessionEnded = signal(false);
 
+  protected readonly demoPeople = DEMO_PEOPLE;
+  protected readonly showOtherPerson = signal(false);
   protected readonly devSubject = signal('');
   protected readonly devAdmin = signal(false);
   protected readonly devSubmitting = signal(false);
   protected readonly devError = signal<string | null>(null);
 
-  protected readonly rawToken = signal('');
-  protected readonly tokenError = signal<string | null>(null);
-
   ngOnInit(): void {
+    if (this.auth.getValidToken() !== null) {
+      this.navigateAfterLogin();
+      return;
+    }
     this.sessionEnded.set(this.route.snapshot.queryParamMap.get('sessionEnded') === '1');
     this.api
       .getUiConfig()
@@ -90,7 +116,7 @@ export class LoginPage implements OnInit {
       const message =
         err instanceof Error && err.message.trim().length > 0
           ? err.message
-          : 'Failed to start single sign-on.';
+          : 'Could not open your company sign-in page.';
       this.oidcError.set(message);
     });
   }
@@ -108,23 +134,25 @@ export class LoginPage implements OnInit {
     this.devAdmin.set(target.checked);
   }
 
-  protected onTokenInput(event: Event): void {
-    const target = event.target as HTMLTextAreaElement;
-    this.rawToken.set(target.value);
-    if (this.tokenError() !== null) {
-      this.tokenError.set(null);
-    }
+  protected signInAs(person: DemoPerson): void {
+    this.devSubject.set(person.name);
+    this.devAdmin.set(person.auditor);
+    this.submitDevLogin();
   }
 
   protected onDevLoginSubmit(event: Event): void {
     event.preventDefault();
+    this.submitDevLogin();
+  }
+
+  private submitDevLogin(): void {
     if (this.devSubmitting()) {
       return;
     }
 
     const subject = this.devSubject().trim();
     if (subject.length === 0) {
-      this.devError.set('Username is required.');
+      this.devError.set('Enter a name.');
       return;
     }
 
@@ -146,23 +174,10 @@ export class LoginPage implements OnInit {
         },
         error: (err: unknown) => {
           this.devSubmitting.set(false);
-          const parsed = parseApiError(err, 'Failed to obtain developer token.');
+          const parsed = parseApiError(err, 'Could not sign in.');
           this.devError.set(parsed.detail);
         },
       });
-  }
-
-  protected onTokenSubmit(event: Event): void {
-    event.preventDefault();
-    this.tokenError.set(null);
-
-    const result = this.auth.setToken(this.rawToken());
-    if (!result.ok) {
-      this.tokenError.set(result.error);
-      return;
-    }
-
-    this.navigateAfterLogin();
   }
 
   private navigateAfterLogin(): void {

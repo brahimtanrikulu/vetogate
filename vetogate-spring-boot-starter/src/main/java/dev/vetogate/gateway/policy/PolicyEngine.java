@@ -2,6 +2,7 @@ package dev.vetogate.gateway.policy;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import dev.vetogate.gateway.security.CallerContext;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -30,6 +31,18 @@ public class PolicyEngine implements PolicyDecider {
     @Override
     public Map<String, String> pins() {
         return policy.pins();
+    }
+
+    @Override
+    public Optional<String> ruleDescription(String tenantId, String ruleId) {
+        if (ruleId == null) {
+            return Optional.empty();
+        }
+        return policy.rules().stream()
+                .filter(rule -> ruleId.equals(rule.id()))
+                .map(Rule::description)
+                .filter(description -> description != null && !description.isBlank())
+                .findFirst();
     }
 
     /**

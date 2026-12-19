@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import dev.vetogate.gateway.security.CallerContext;
 import io.modelcontextprotocol.modern.McpSchema;
@@ -61,6 +62,12 @@ public class TenantPolicyRouter implements PolicyDecider {
         }
         Decision decision = decider.evaluate(caller, toolName, arguments, annotations, pinFloor);
         return withTenantPrefix(tenantId, decision);
+    }
+
+    @Override
+    public Optional<String> ruleDescription(String tenantId, String ruleId) {
+        PolicyDecider decider = tenantId == null ? null : tenantDeciders.get(tenantId);
+        return decider == null ? Optional.empty() : decider.ruleDescription(tenantId, ruleId);
     }
 
     @Override

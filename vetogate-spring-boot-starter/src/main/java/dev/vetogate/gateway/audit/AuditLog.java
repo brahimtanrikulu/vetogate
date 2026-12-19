@@ -3,8 +3,10 @@ package dev.vetogate.gateway.audit;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.vetogate.gateway.common.CanonicalHash;
@@ -110,5 +112,14 @@ public class AuditLog {
             repository.insert(record);
             return record;
         });
+    }
+
+    /**
+     * Returns the newest events of the given types in one gateway session at or before {@code before},
+     * newest first. Used to show approvers what an agent did earlier in the same session.
+     */
+    public List<AuditEvent> sessionActivity(
+            String sessionId, String tenant, Instant before, Set<String> types, int limit) {
+        return repository.findSessionActivity(sessionId, tenant, before, types, limit);
     }
 }

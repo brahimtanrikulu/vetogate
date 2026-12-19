@@ -8,144 +8,189 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Subscription, filter, map } from 'rxjs';
 import { ApprovalApi } from '../../core/approval-api';
+import { ApprovalEvents } from '../../core/approval-events';
+import { presentApproval } from '../../core/display';
+import { DisplayStore } from '../../core/display-store';
 import { Approval, ApprovalStatus } from '../../core/models';
 import { parseApiError } from '../../core/problem';
 import { Countdown } from '../../shared/countdown/countdown';
-import { StatusBadge } from '../../shared/status-badge/status-badge';
-import { formatShortDateTime } from '../../shared/time';
+import { formatShortDateTime, isUuid } from '../../shared/time';
 
-export type StatusFilter = ApprovalStatus | 'ALL';
+export type RequestTab = 'waiting' | 'decided';
 
-interface FilterOption {
-  readonly value: StatusFilter;
-  readonly label: string;
+export interface RequestRow {
+  readonly id: string;
+  readonly status: ApprovalStatus;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly expiresAt: string;
+  readonly outcome: string;
 }
-
-const FILTER_OPTIONS: readonly FilterOption[] = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'APPROVED', label: 'Approved' },
-  { value: 'REJECTED', label: 'Rejected' },
-  { value: 'EXPIRED', label: 'Expired' },
-  { value: 'ALL', label: 'All' },
-];
-
-const EMPTY_MESSAGES: Record<StatusFilter, { readonly title: string; readonly detail: string }> = {
-  PENDING: {
-    title: 'No pending approvals',
-    detail: 'High-risk tool calls will appear here automatically when requested.',
-  },
-  APPROVED: {
-    title: 'No approved records',
-    detail: 'No tool calls have been approved yet.',
-  },
-  REJECTED: {
-    title: 'No rejected records',
-    detail: 'No tool calls have been rejected yet.',
-  },
-  EXPIRED: {
-    title: 'No expired records',
-    detail: 'There are no expired approval requests.',
-  },
-  ALL: {
-    title: 'No records found',
-    detail: 'No approval records have been created yet.',
-  },
-};
 
 const POLL_INTERVAL_MS = 5000;
 
+const OUTCOME_LABELS: Record<ApprovalStatus, string> = {
+  PENDING: 'Waiting',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  EXPIRED: 'Expired',
+};
+
+function selectedIdFromUrl(url: string): string | null {
+  const path = url.split(/[?#]/, 1)[0] ?? '';
+  const segment = path.replace(/^\/+/, '').split('/', 1)[0] ?? '';
+  return isUuid(segment) ? segment : null;
+}
+
+/**
+ * Requests screen: the list of requests next to the selected request on wide screens, and one of
+ * the two at a time on phones.
+ */
 @Component({
   selector: 'app-approval-list-page',
-  imports: [RouterLink, StatusBadge, Countdown],
+  imports: [RouterLink, RouterOutlet, Countdown],
   templateUrl: './approval-list.html',
   styleUrl: './approval-list.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ApprovalListPage implements OnInit {
   private readonly api = inject(ApprovalApi);
+  private readonly events = inject(ApprovalEvents);
+  private readonly displayStore = inject(DisplayStore);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly doc = inject(DOCUMENT);
 
-  protected readonly filterOptions = FILTER_OPTIONS;
-  protected readonly selectedFilter = signal<StatusFilter>('PENDING');
+  protected readonly tab = signal<RequestTab>('waiting');
   protected readonly approvals = signal<readonly Approval[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
 
-  protected readonly emptyState = computed(() => EMPTY_MESSAGES[this.selectedFilter()]);
+  private readonly currentUrl = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  protected readonly selectedId = computed(() => selectedIdFromUrl(this.currentUrl()));
+
+  protected readonly waiting = computed(() =>
+    this.approvals()
+      .filter((item) => item.status === 'PENDING')
+      .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt))
+      .map((item) => this.toRow(item)),
+  );
+
+  protected readonly decided = computed(() =>
+    this.approvals()
+      .filter((item) => item.status !== 'PENDING')
+      .sort(
+        (a, b) => Date.parse(b.decidedAt ?? b.createdAt) - Date.parse(a.decidedAt ?? a.createdAt),
+      )
+      .map((item) => this.toRow(item)),
+  );
+
+  protected readonly rows = computed(() =>
+    this.tab() === 'waiting' ? this.waiting() : this.decided(),
+  );
 
   private activeRequest: Subscription | null = null;
   private pollTimerId: ReturnType<typeof setInterval> | null = null;
+  private tabChosenFromSelection = false;
 
   private readonly onVisibilityChange = (): void => {
     if (this.doc.visibilityState === 'visible') {
-      this.fetchApprovals(true);
+      this.fetch(true);
     }
   };
 
   ngOnInit(): void {
-    this.fetchApprovals(false);
+    this.displayStore.load();
+    this.fetch(false);
 
     this.pollTimerId = globalThis.setInterval(() => {
       if (this.doc.visibilityState === 'visible') {
-        this.fetchApprovals(true);
+        this.fetch(true);
       }
     }, POLL_INTERVAL_MS);
-
     this.doc.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.events.changed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.fetch(true));
 
     this.destroyRef.onDestroy(() => {
       this.activeRequest?.unsubscribe();
-      this.activeRequest = null;
       if (this.pollTimerId !== null) {
         globalThis.clearInterval(this.pollTimerId);
-        this.pollTimerId = null;
       }
       this.doc.removeEventListener('visibilitychange', this.onVisibilityChange);
     });
   }
 
-  protected selectFilter(filter: StatusFilter): void {
-    if (this.selectedFilter() === filter) {
-      return;
-    }
-    this.selectedFilter.set(filter);
-    this.fetchApprovals(false);
-  }
-
-  protected formatCreatedAt(iso: string): string {
-    return formatShortDateTime(iso);
+  protected selectTab(tab: RequestTab): void {
+    this.tab.set(tab);
+    this.tabChosenFromSelection = true;
   }
 
   protected retry(): void {
-    this.fetchApprovals(false);
+    this.fetch(false);
   }
 
-  private fetchApprovals(silent: boolean): void {
+  private fetch(silent: boolean): void {
     this.activeRequest?.unsubscribe();
-
     if (!silent) {
       this.loading.set(true);
     }
-
-    const currentFilter = this.selectedFilter();
-    const statusParam: ApprovalStatus | undefined =
-      currentFilter === 'ALL' ? undefined : currentFilter;
-
-    this.activeRequest = this.api.list(statusParam).subscribe({
+    this.activeRequest = this.api.list().subscribe({
       next: (items) => {
         this.approvals.set(items);
         this.error.set(null);
         this.loading.set(false);
+        this.showTabOfSelection(items);
       },
       error: (err: unknown) => {
-        const parsed = parseApiError(err, 'Failed to load approvals.');
-        this.error.set(parsed.detail);
+        this.error.set(parseApiError(err, 'Could not load requests.').detail);
         this.loading.set(false);
       },
     });
+  }
+
+  /** Opens the "Decided" tab once when a decided request was opened by its link. */
+  private showTabOfSelection(items: readonly Approval[]): void {
+    if (this.tabChosenFromSelection) {
+      return;
+    }
+    const selected = this.selectedId();
+    const item =
+      selected === null ? undefined : items.find((candidate) => candidate.id === selected);
+    if (item !== undefined) {
+      this.tab.set(item.status === 'PENDING' ? 'waiting' : 'decided');
+      this.tabChosenFromSelection = true;
+    }
+  }
+
+  private toRow(item: Approval): RequestRow {
+    const view = presentApproval(item, this.displayStore.display());
+    const forWhom = item.onBehalfOf ? ` for ${item.onBehalfOf}` : '';
+    let outcome = OUTCOME_LABELS[item.status];
+    if (item.status === 'APPROVED' || item.status === 'REJECTED') {
+      outcome += item.decidedBy ? ` by ${item.decidedBy}` : '';
+    }
+    const when =
+      item.status === 'PENDING'
+        ? ''
+        : ` · ${formatShortDateTime(item.decidedAt ?? item.expiresAt)}`;
+    return {
+      id: item.id,
+      status: item.status,
+      title: view.title,
+      subtitle: `${view.agentName}${forWhom}${when}`,
+      expiresAt: item.expiresAt,
+      outcome,
+    };
   }
 }

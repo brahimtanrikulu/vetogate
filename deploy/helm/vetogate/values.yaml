@@ -134,6 +134,28 @@ slack:
   #     U024BE7LH: "mehmet"
   approvers: {}
 
+# How tool calls and agents appear to approvers in the approval UI (vetogate.approval.display).
+# Presentation only; the policy never reads it. Passed as SPRING_APPLICATION_JSON, so do not set
+# SPRING_APPLICATION_JSON in extraEnv as well.
+# Example:
+#   approvalDisplay:
+#     agents:
+#       support-agent: "Support assistant"
+#     tools:
+#       - match: "payments.refund_payment"
+#         label: "Refund a payment"
+#         summary: "Refund {amount} to {accountId}"
+#         action: "Approve refund"
+#         fields:
+#           - {arg: amount, label: Amount, format: money}
+#           - {arg: accountId, label: To account}
+#       - match: "crm.read_ticket"
+#         label: "Read a support ticket"
+#         untrustedContent: true
+approvalDisplay:
+  agents: {}
+  tools: []
+
 # Optional PII masking in tool results and approval views (disabled by default).
 pii:
   enabled: false

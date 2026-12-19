@@ -180,7 +180,7 @@ describe('AuditPage', () => {
     httpMock.verify();
   });
 
-  it('sends filtered request and updates URL query params when Search is clicked', async () => {
+  it('applies the event type at once and the text filters with Apply, and keeps them in the URL', async () => {
     const { fixture, httpMock, navigateSpy } = await setup('vetogate:audit');
     httpMock
       .expectOne('/api/audit/checkpoint')
@@ -194,31 +194,41 @@ describe('AuditPage', () => {
     const typeSelect = host.querySelector('#audit-filter-type') as HTMLSelectElement;
     typeSelect.value = 'tool_call.denied';
     typeSelect.dispatchEvent(new Event('change'));
+    httpMock
+      .expectOne(
+        (req) => req.url === '/api/audit/events' && req.params.get('type') === 'tool_call.denied',
+      )
+      .flush({ events: [], nextBeforeSeq: null });
+    fixture.detectChanges();
+    expect(host.querySelector('.active-filters')?.textContent).toContain('Blocked by policy');
 
     const agentInput = host.querySelector('#audit-filter-agent') as HTMLInputElement;
     agentInput.value = 'support-agent';
     agentInput.dispatchEvent(new Event('input'));
-
     const toolInput = host.querySelector('#audit-filter-tool') as HTMLInputElement;
     toolInput.value = 'billing.refund_payment';
     toolInput.dispatchEvent(new Event('input'));
 
+    (
+      Array.from(host.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'More filters',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
     const corrInput = host.querySelector('#audit-filter-correlation') as HTMLInputElement;
     corrInput.value = 'corr-99';
     corrInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    const searchBtn = host.querySelector('form button[type="submit"]') as HTMLButtonElement;
-    searchBtn.click();
+    (host.querySelector('form button[type="submit"]') as HTMLButtonElement).click();
     fixture.detectChanges();
 
     const searchReq = httpMock.expectOne(
-      (req) => req.url === '/api/audit/events' && req.params.get('type') === 'tool_call.denied',
+      (req) => req.url === '/api/audit/events' && req.params.get('correlationId') === 'corr-99',
     );
+    expect(searchReq.request.params.get('type')).toBe('tool_call.denied');
     expect(searchReq.request.params.get('agent')).toBe('support-agent');
     expect(searchReq.request.params.get('tool')).toBe('billing.refund_payment');
-    expect(searchReq.request.params.get('correlationId')).toBe('corr-99');
-
     searchReq.flush({
       events: [makeAuditEvent({ seq: 33, correlationId: 'corr-99' })],
       nextBeforeSeq: null,
@@ -226,7 +236,7 @@ describe('AuditPage', () => {
     fixture.detectChanges();
 
     expect(host.textContent).toContain('#33');
-    expect(navigateSpy).toHaveBeenCalledWith(
+    expect(navigateSpy).toHaveBeenLastCalledWith(
       [],
       expect.objectContaining({
         queryParams: {
@@ -237,7 +247,66 @@ describe('AuditPage', () => {
         },
       }),
     );
+    httpMock.verify();
+  });
 
+  it('filters by a time range chip and removes a filter from its chip', async () => {
+    const { fixture, httpMock, navigateSpy } = await setup('vetogate:audit');
+    flushInitialLoad(httpMock);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const before = Date.now();
+    (
+      Array.from(host.querySelectorAll('.range')).find(
+        (b) => b.textContent?.trim() === 'Last 24 hours',
+      ) as HTMLButtonElement
+    ).click();
+    const rangeReq = httpMock.expectOne(
+      (req) => req.url === '/api/audit/events' && req.params.has('from'),
+    );
+    const from = Date.parse(rangeReq.request.params.get('from') ?? '');
+    expect(before - from).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000 - 1000);
+    expect(before - from).toBeLessThanOrEqual(24 * 60 * 60 * 1000 + 1000);
+    rangeReq.flush({ events: [], nextBeforeSeq: null });
+    fixture.detectChanges();
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { range: '24h' } }),
+    );
+
+    const chip = host.querySelector('.filter-chip') as HTMLElement;
+    expect(chip.textContent).toContain('Last 24 hours');
+    (chip.querySelector('button') as HTMLButtonElement).click();
+    const clearedReq = httpMock.expectOne('/api/audit/events');
+    expect(clearedReq.request.params.has('from')).toBe(false);
+    clearedReq.flush({ events: [], nextBeforeSeq: null });
+    fixture.detectChanges();
+    expect(host.querySelector('.active-filters')).toBeNull();
+    httpMock.verify();
+  });
+
+  it('narrows the list to one request from an expanded event', async () => {
+    const { fixture, httpMock } = await setup('vetogate:audit');
+    flushInitialLoad(httpMock, [makeAuditEvent({ correlationId: 'corr-7' })]);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    (host.querySelector('.audit-row__trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (
+      Array.from(host.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Show only this request',
+      ) as HTMLButtonElement
+    ).click();
+
+    httpMock
+      .expectOne(
+        (req) => req.url === '/api/audit/events' && req.params.get('correlationId') === 'corr-7',
+      )
+      .flush({ events: [], nextBeforeSeq: null });
+    fixture.detectChanges();
+    expect(host.querySelector('.active-filters')?.textContent).toContain('Request: corr-7');
     httpMock.verify();
   });
 

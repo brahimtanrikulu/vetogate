@@ -28,34 +28,82 @@ import {
   localDateTimeToIso,
 } from '../../shared/time';
 
-export const AUDIT_PERMISSION_MESSAGE =
-  'This screen requires audit permission (vetogate:audit)';
+export const AUDIT_PERMISSION_MESSAGE = 'This screen requires audit permission (vetogate:audit)';
 
 interface EventTypeOption {
   readonly value: AuditEventType;
   readonly label: string;
 }
 
+interface EventTypeGroup {
+  readonly label: string;
+  readonly options: readonly EventTypeOption[];
+}
+
 type EventBadgeTone = 'red' | 'blue' | 'orange' | 'green' | 'purple' | 'gray';
 
-const EVENT_TYPE_OPTIONS: readonly EventTypeOption[] = [
-  { value: 'tool_call.denied', label: 'Tool call denied' },
-  { value: 'tool_call.rejected', label: 'Tool call rejected' },
-  { value: 'tool_call.forwarded', label: 'Tool call forwarded' },
-  { value: 'tool_call.completed', label: 'Tool call completed' },
-  { value: 'approval.requested', label: 'Approval requested' },
-  { value: 'approval.approved', label: 'Approval approved' },
-  { value: 'approval.rejected', label: 'Approval rejected' },
-  { value: 'approval.expired', label: 'Approval expired' },
-  { value: 'approval.executed', label: 'Approval executed' },
-  { value: 'approval.execution_unknown', label: 'Approval execution unknown' },
-  { value: 'circuit.reset', label: 'Circuit breaker reset' },
-  { value: 'budget.redis_failure_allowed', label: 'Budget Redis failure allowed' },
+/** Time ranges offered as one-tap chips; "custom" shows from/to fields. */
+export type TimeRange = 'all' | '1h' | '24h' | '7d' | 'custom';
+
+export const TIME_RANGES: readonly { readonly value: TimeRange; readonly label: string }[] = [
+  { value: 'all', label: 'All time' },
+  { value: '1h', label: 'Last hour' },
+  { value: '24h', label: 'Last 24 hours' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: 'custom', label: 'Custom' },
 ];
+
+const RANGE_MS: Readonly<Record<'1h' | '24h' | '7d', number>> = {
+  '1h': 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+};
+
+const EVENT_TYPE_GROUPS: readonly EventTypeGroup[] = [
+  {
+    label: 'Tool calls',
+    options: [
+      { value: 'tool_call.forwarded', label: 'Sent to the tool' },
+      { value: 'tool_call.completed', label: 'Tool call finished' },
+      { value: 'tool_call.denied', label: 'Blocked by policy' },
+      { value: 'tool_call.rejected', label: 'Stopped by a limit or loop breaker' },
+    ],
+  },
+  {
+    label: 'Approvals',
+    options: [
+      { value: 'approval.requested', label: 'Approval requested' },
+      { value: 'approval.approved', label: 'Approved' },
+      { value: 'approval.rejected', label: 'Rejected' },
+      { value: 'approval.expired', label: 'Expired without a decision' },
+      { value: 'approval.executed', label: 'Approved call ran' },
+      { value: 'approval.execution_unknown', label: 'Approved call: outcome unknown' },
+    ],
+  },
+  {
+    label: 'System',
+    options: [
+      { value: 'circuit.reset', label: 'Stopped assistant unblocked' },
+      { value: 'budget.redis_failure_allowed', label: 'Limit check skipped (Redis unavailable)' },
+    ],
+  },
+];
+
+const EVENT_TYPE_OPTIONS: readonly EventTypeOption[] = EVENT_TYPE_GROUPS.flatMap(
+  (group) => group.options,
+);
 
 const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
   EVENT_TYPE_OPTIONS.map((option) => [option.value, option.label]),
 );
+
+/** One applied filter shown as a removable chip. */
+export interface ActiveFilter {
+  readonly key: FilterKey;
+  readonly label: string;
+}
+
+type FilterKey = 'type' | 'agent' | 'tool' | 'correlationId' | 'approvalId' | 'time';
 
 const BREAK_REASON_LABELS: Record<AuditBreakReason, string> = {
   seq_gap: 'Missing record (sequence gap)',
@@ -67,6 +115,8 @@ interface AuditEventView {
   readonly seq: number;
   readonly id: string;
   readonly rawApprovalId: string | null;
+  readonly rawTool: string | null;
+  readonly rawCorrelationId: string | null;
   readonly shortTime: string;
   readonly fullTime: string;
   readonly eventType: string;
@@ -145,6 +195,11 @@ function toAuditEventView(event: AuditEvent): AuditEventView {
       event.approvalId !== null && event.approvalId.trim().length > 0
         ? event.approvalId.trim()
         : null,
+    rawTool: event.tool && event.tool.trim().length > 0 ? event.tool.trim() : null,
+    rawCorrelationId:
+      event.correlationId && event.correlationId.trim().length > 0
+        ? event.correlationId.trim()
+        : null,
     shortTime: formatShortDateTime(event.occurredAt),
     fullTime: formatDateTime(event.occurredAt),
     eventType: eventTypeRevealed.text,
@@ -184,7 +239,8 @@ export class AuditPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly permissionMessage = AUDIT_PERMISSION_MESSAGE;
-  protected readonly eventTypeOptions = EVENT_TYPE_OPTIONS;
+  protected readonly eventTypeGroups = EVENT_TYPE_GROUPS;
+  protected readonly timeRanges = TIME_RANGES;
 
   protected readonly hasAuditScope = this.auth.hasAuditScope;
   protected readonly permissionDenied = signal(false);
@@ -200,6 +256,8 @@ export class AuditPage implements OnInit {
   protected readonly filterApprovalId = signal('');
   protected readonly filterFrom = signal('');
   protected readonly filterTo = signal('');
+  protected readonly timeRange = signal<TimeRange>('all');
+  protected readonly moreOpen = signal(false);
 
   // Events list state
   protected readonly events = signal<readonly AuditEvent[]>([]);
@@ -221,7 +279,41 @@ export class AuditPage implements OnInit {
   protected readonly checkpointEmpty = signal(false);
   protected readonly checkpointError = signal<string | null>(null);
 
-  private appliedFilter: AuditEventsFilter = {};
+  private readonly applied = signal<AuditEventsFilter>({});
+  private readonly appliedRange = signal<TimeRange>('all');
+
+  protected readonly activeFilters = computed<readonly ActiveFilter[]>(() => {
+    const filter = this.applied();
+    const chips: ActiveFilter[] = [];
+    if (filter.type) {
+      chips.push({ key: 'type', label: EVENT_TYPE_LABELS[filter.type] ?? filter.type });
+    }
+    if (filter.tool) {
+      chips.push({ key: 'tool', label: `Tool: ${filter.tool}` });
+    }
+    if (filter.agent) {
+      chips.push({ key: 'agent', label: `Agent: ${filter.agent}` });
+    }
+    if (filter.correlationId) {
+      chips.push({ key: 'correlationId', label: `Request: ${filter.correlationId}` });
+    }
+    if (filter.approvalId) {
+      chips.push({ key: 'approvalId', label: `Approval: ${filter.approvalId}` });
+    }
+    const range = this.appliedRange();
+    if (range === 'custom' && (filter.from || filter.to)) {
+      chips.push({
+        key: 'time',
+        label: `${filter.from ? formatShortDateTime(filter.from) : '…'} – ${filter.to ? formatShortDateTime(filter.to) : 'now'}`,
+      });
+    } else if (range !== 'all' && range !== 'custom') {
+      chips.push({
+        key: 'time',
+        label: TIME_RANGES.find((item) => item.value === range)?.label ?? range,
+      });
+    }
+    return chips;
+  });
   private eventsSub: Subscription | null = null;
   private checkpointSub: Subscription | null = null;
   private verifySub: Subscription | null = null;
@@ -245,6 +337,7 @@ export class AuditPage implements OnInit {
     const approvalId = queryParams.get('approvalId')?.trim() ?? '';
     const fromIso = queryParams.get('from')?.trim() ?? '';
     const toIso = queryParams.get('to')?.trim() ?? '';
+    const rangeParam = queryParams.get('range')?.trim() ?? '';
 
     this.filterType.set(type);
     this.filterAgent.set(agent);
@@ -253,23 +346,75 @@ export class AuditPage implements OnInit {
     this.filterApprovalId.set(approvalId);
     this.filterFrom.set(isoToLocalDateTime(fromIso));
     this.filterTo.set(isoToLocalDateTime(toIso));
+    if (rangeParam === '1h' || rangeParam === '24h' || rangeParam === '7d') {
+      this.timeRange.set(rangeParam);
+    } else if (fromIso || toIso) {
+      this.timeRange.set('custom');
+    }
+    this.moreOpen.set(correlationId.length > 0 || approvalId.length > 0);
 
-    this.appliedFilter = {
-      type: type || null,
-      agent: agent || null,
-      tool: tool || null,
-      correlationId: correlationId || null,
-      approvalId: approvalId || null,
-      from: fromIso || null,
-      to: toIso || null,
-    };
+    this.applied.set(this.buildFilter());
+    this.appliedRange.set(this.timeRange());
 
     this.loadCheckpoint();
-    this.fetchEvents(this.appliedFilter, false);
+    this.fetchEvents(this.applied(), false);
   }
 
   protected onFilterTypeChange(event: Event): void {
     this.filterType.set((event.target as HTMLSelectElement).value);
+    this.apply();
+  }
+
+  protected selectTimeRange(range: TimeRange): void {
+    this.timeRange.set(range);
+    if (range !== 'custom') {
+      this.filterFrom.set('');
+      this.filterTo.set('');
+      this.apply();
+    }
+  }
+
+  protected toggleMore(): void {
+    this.moreOpen.update((open) => !open);
+  }
+
+  /** Narrows the list to one value taken from an event, e.g. its tool or its request. */
+  protected filterBy(key: 'tool' | 'agent' | 'correlationId', value: string): void {
+    if (key === 'tool') {
+      this.filterTool.set(value);
+    } else if (key === 'agent') {
+      this.filterAgent.set(value);
+    } else {
+      this.filterCorrelationId.set(value);
+      this.moreOpen.set(true);
+    }
+    this.apply();
+  }
+
+  protected removeFilter(key: FilterKey): void {
+    switch (key) {
+      case 'type':
+        this.filterType.set('');
+        break;
+      case 'agent':
+        this.filterAgent.set('');
+        break;
+      case 'tool':
+        this.filterTool.set('');
+        break;
+      case 'correlationId':
+        this.filterCorrelationId.set('');
+        break;
+      case 'approvalId':
+        this.filterApprovalId.set('');
+        break;
+      case 'time':
+        this.timeRange.set('all');
+        this.filterFrom.set('');
+        this.filterTo.set('');
+        break;
+    }
+    this.apply();
   }
 
   protected onFilterAgentInput(event: Event): void {
@@ -298,31 +443,10 @@ export class AuditPage implements OnInit {
 
   protected onSearchSubmit(event: Event): void {
     event.preventDefault();
-    if (this.showPermissionBlock()) {
-      return;
-    }
-
-    const filter: AuditEventsFilter = {
-      type: this.filterType().trim() || null,
-      agent: this.filterAgent().trim() || null,
-      tool: this.filterTool().trim() || null,
-      correlationId: this.filterCorrelationId().trim() || null,
-      approvalId: this.filterApprovalId().trim() || null,
-      from: localDateTimeToIso(this.filterFrom()),
-      to: localDateTimeToIso(this.filterTo()),
-    };
-
-    this.appliedFilter = filter;
-    this.syncQueryParams(filter);
-    this.expandedSeqs.set(new Set());
-    this.fetchEvents(filter, false);
+    this.apply();
   }
 
   protected onClearFilters(): void {
-    if (this.showPermissionBlock()) {
-      return;
-    }
-
     this.filterType.set('');
     this.filterAgent.set('');
     this.filterTool.set('');
@@ -330,11 +454,41 @@ export class AuditPage implements OnInit {
     this.filterApprovalId.set('');
     this.filterFrom.set('');
     this.filterTo.set('');
+    this.timeRange.set('all');
+    this.apply();
+  }
 
-    this.appliedFilter = {};
-    this.syncQueryParams({});
+  private apply(): void {
+    if (this.showPermissionBlock()) {
+      return;
+    }
+    const filter = this.buildFilter();
+    this.applied.set(filter);
+    this.appliedRange.set(this.timeRange());
+    this.syncQueryParams(filter, this.timeRange());
     this.expandedSeqs.set(new Set());
-    this.fetchEvents({}, false);
+    this.fetchEvents(filter, false);
+  }
+
+  private buildFilter(): AuditEventsFilter {
+    const range = this.timeRange();
+    let from: string | null = null;
+    let to: string | null = null;
+    if (range === 'custom') {
+      from = localDateTimeToIso(this.filterFrom());
+      to = localDateTimeToIso(this.filterTo());
+    } else if (range !== 'all') {
+      from = new Date(Date.now() - RANGE_MS[range]).toISOString();
+    }
+    return {
+      type: this.filterType().trim() || null,
+      agent: this.filterAgent().trim() || null,
+      tool: this.filterTool().trim() || null,
+      correlationId: this.filterCorrelationId().trim() || null,
+      approvalId: this.filterApprovalId().trim() || null,
+      from,
+      to,
+    };
   }
 
   protected onVerifyChain(): void {
@@ -368,14 +522,14 @@ export class AuditPage implements OnInit {
     if (beforeSeq === null || this.loadingMore() || this.loading() || this.showPermissionBlock()) {
       return;
     }
-    this.fetchEvents({ ...this.appliedFilter, beforeSeq }, true);
+    this.fetchEvents({ ...this.applied(), beforeSeq }, true);
   }
 
   protected retryEvents(): void {
     if (this.showPermissionBlock()) {
       return;
     }
-    this.fetchEvents(this.appliedFilter, false);
+    this.fetchEvents(this.applied(), false);
   }
 
   protected toggleRow(seq: number): void {
@@ -486,7 +640,7 @@ export class AuditPage implements OnInit {
     });
   }
 
-  private syncQueryParams(filter: AuditEventsFilter): void {
+  private syncQueryParams(filter: AuditEventsFilter, range: TimeRange): void {
     const queryParams: Params = {};
     if (filter.type) {
       queryParams['type'] = filter.type;
@@ -503,11 +657,16 @@ export class AuditPage implements OnInit {
     if (filter.approvalId) {
       queryParams['approvalId'] = filter.approvalId;
     }
-    if (filter.from) {
-      queryParams['from'] = filter.from;
-    }
-    if (filter.to) {
-      queryParams['to'] = filter.to;
+    if (range === 'custom') {
+      if (filter.from) {
+        queryParams['from'] = filter.from;
+      }
+      if (filter.to) {
+        queryParams['to'] = filter.to;
+      }
+    } else if (range !== 'all') {
+      // Presets stay relative to the moment the link is opened.
+      queryParams['range'] = range;
     }
 
     void this.router.navigate([], {

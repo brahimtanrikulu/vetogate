@@ -300,17 +300,7 @@ textarea {
   color: var(--color-red-text);
 }
 
-.alert--warning {
-  background: var(--color-orange-tint);
-  border-color: var(--color-orange-border);
-  color: var(--color-orange-text);
-}
 
-.alert--success {
-  background: var(--color-green-tint);
-  border-color: var(--color-green-border);
-  color: var(--color-green-text);
-}
 
 .alert--info {
   background: var(--color-blue-tint);
@@ -318,17 +308,6 @@ textarea {
   color: var(--color-blue-text);
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,

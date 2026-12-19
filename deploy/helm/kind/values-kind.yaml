@@ -63,6 +63,27 @@ extraEnv:
     value: --spring.profiles.active=stdio
 approval:
   uiBaseUrl: "http://localhost:8080/approvals"
+approvalDisplay:
+  agents:
+    demo-agent: "Support assistant"
+  tools:
+    - match: "payments.refund_payment"
+      label: "Refund a payment"
+      summary: "Refund {amount} to {accountId}"
+      action: "Approve refund"
+      fields:
+        - {arg: amount, label: Amount, format: money}
+        - {arg: accountId, label: To account}
+    - match: "payments.get_balance"
+      label: "Check an account balance"
+      summary: "Check the balance of {accountId}"
+    - match: "db.read_customer"
+      label: "Read a customer record"
+      summary: "Read customer {customerId}"
+    - match: "db.read_ticket"
+      label: "Read a support ticket"
+      summary: "Read support ticket {ticketId}"
+      untrustedContent: true
 pii:
   enabled: true
 podDisruptionBudget:

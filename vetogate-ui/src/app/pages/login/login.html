@@ -1,64 +1,101 @@
-<section class="login-container">
-  <header class="login-hero">
-    <h1 class="login-hero__title">Sign in</h1>
-    <p class="login-hero__subtitle">
-      Authenticate to review and approve high-risk MCP tool calls.
+<section class="login">
+  <header class="login__hero">
+    <span class="login__mark" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+        <path
+          d="M12 2.5L4.5 5.75V11.5C4.5 16.45 7.7 20.92 12 22C16.3 20.92 19.5 16.45 19.5 11.5V5.75L12 2.5Z"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M8.75 12.25L10.9 14.4L15.4 9.9"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </span>
+    <h1 class="login__title">Vetogate Approvals</h1>
+    <p class="login__subtitle">
+      Approve or reject the risky things your AI assistants want to do, such as refunds or
+      deletions.
     </p>
   </header>
 
+  @if (sessionEnded() && !oidcError()) {
+    <div class="alert alert--info" role="status">
+      Your session has ended. Sign in again to continue.
+    </div>
+  }
+
   @if (oidcConfig()) {
-    <article class="glass-card login-card" aria-labelledby="sso-login-heading">
-      <div class="login-card__header">
-        <h2 id="sso-login-heading" class="login-card__title">Single sign-on</h2>
-      </div>
-      <p class="login-card__hint">
-        Sign in with your organization's identity provider.
+    <article class="card" aria-labelledby="sso-heading">
+      <h2 id="sso-heading" class="card__title">Sign in</h2>
+      <p class="card__text">
+        Use your company account. You enter your password on your company’s sign-in page; Vetogate
+        never sees it.
       </p>
 
       @if (oidcError(); as errorText) {
-        <div class="alert alert--error" role="alert" aria-live="polite">
-          {{ errorText }}
-        </div>
-      }
-
-      @if (sessionEnded() && !oidcError()) {
-        <div class="alert alert--info" role="status" aria-live="polite">
-          Your session has ended. Sign in again.
-        </div>
+        <div class="alert alert--error" role="alert">{{ errorText }}</div>
       }
 
       <button
         type="button"
-        class="btn btn--primary login-form__submit"
+        class="btn btn--primary btn--wide"
         [disabled]="oidcStarting()"
         (click)="onSsoSignIn()"
       >
         @if (oidcRenewing()) {
-          Renewing session…
+          Signing you in again…
         } @else if (oidcStarting()) {
-          Redirecting…
+          Opening your company sign-in…
         } @else {
-          Sign in with SSO
+          Sign in with your company account
         }
       </button>
     </article>
   }
 
   @if (devLogin()) {
-    <article class="glass-card login-card" aria-labelledby="dev-login-heading">
-      <div class="login-card__header">
-        <h2 id="dev-login-heading" class="login-card__title">Developer login</h2>
-        <span class="dev-pill">Local development</span>
+    <article class="card" aria-labelledby="demo-heading">
+      <div class="card__head">
+        <h2 id="demo-heading" class="card__title">Demo sign-in</h2>
+        <span class="tag">Demo only</span>
+      </div>
+      <p class="card__text">
+        No password in demo mode: pick who you want to be. Real installations use your company
+        account instead, and this option is switched off.
+      </p>
+
+      <div class="people">
+        @for (person of demoPeople; track person.name) {
+          <button
+            type="button"
+            class="person"
+            [disabled]="devSubmitting()"
+            (click)="signInAs(person)"
+          >
+            <span class="person__avatar" aria-hidden="true">{{
+              person.name.charAt(0).toUpperCase()
+            }}</span>
+            <span class="person__text">
+              <span class="person__name">{{ person.name }}</span>
+              <span class="person__desc">{{ person.description }}</span>
+            </span>
+          </button>
+        }
       </div>
 
-      <div class="alert alert--warning" role="note">
-        <strong>Warning:</strong> This method is for local development only and is not available in
-        production.
-      </div>
-
-      <form class="login-form" (submit)="onDevLoginSubmit($event)" novalidate>
-        <div class="form-field">
-          <label class="field-label" for="dev-subject">Username</label>
+      @if (!showOtherPerson()) {
+        <button type="button" class="link-button" (click)="showOtherPerson.set(true)">
+          Someone else…
+        </button>
+      } @else {
+        <form class="other" (submit)="onDevLoginSubmit($event)" novalidate>
+          <label class="field-label" for="dev-subject">Name</label>
           <input
             id="dev-subject"
             type="text"
@@ -68,82 +105,40 @@
             [value]="devSubject()"
             [disabled]="devSubmitting()"
             (input)="onDevSubjectInput($event)"
-            required
           />
-        </div>
+          <label class="check" for="dev-admin">
+            <input
+              id="dev-admin"
+              type="checkbox"
+              [checked]="devAdmin()"
+              [disabled]="devSubmitting()"
+              (change)="onDevAdminChange($event)"
+            />
+            Can also view the audit log
+          </label>
+          <button
+            type="submit"
+            class="btn btn--primary btn--wide"
+            [disabled]="devSubmitting() || devSubject().trim().length === 0"
+          >
+            {{ devSubmitting() ? 'Signing in…' : 'Sign in' }}
+          </button>
+        </form>
+      }
 
-        <label class="checkbox-field" for="dev-admin">
-          <input
-            id="dev-admin"
-            type="checkbox"
-            class="checkbox-field__input"
-            [checked]="devAdmin()"
-            [disabled]="devSubmitting()"
-            (change)="onDevAdminChange($event)"
-          />
-          <span class="checkbox-field__label">Also grant admin/auditor rights</span>
-        </label>
-
-        @if (devError(); as errorText) {
-          <div class="alert alert--error" role="alert" aria-live="polite">
-            {{ errorText }}
-          </div>
-        }
-
-        <button
-          type="submit"
-          class="btn btn--primary login-form__submit"
-          [disabled]="devSubmitting() || devSubject().trim().length === 0"
-        >
-          @if (devSubmitting()) {
-            Signing in…
-          } @else {
-            Sign in
-          }
-        </button>
-      </form>
+      @if (devError(); as errorText) {
+        <div class="alert alert--error" role="alert">{{ errorText }}</div>
+      }
     </article>
   }
 
-  <article class="glass-card login-card" aria-labelledby="token-login-heading">
-    <div class="login-card__header">
-      <h2 id="token-login-heading" class="login-card__title">Sign in with token</h2>
-    </div>
-    <p class="login-card__hint">
-      Paste a JWT from your identity provider with the <code class="mono">vetogate:approve</code>
-      scope (and <code class="mono">vetogate:audit</code> to view audit logs). Signature
-      verification is performed by the gateway.
-    </p>
-
-    <form class="login-form" (submit)="onTokenSubmit($event)" novalidate>
-      <div class="form-field">
-        <label class="field-label" for="jwt-token">JWT access token</label>
-        <textarea
-          id="jwt-token"
-          class="field-textarea mono"
-          rows="4"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="eyJhbGciOi..."
-          [value]="rawToken()"
-          (input)="onTokenInput($event)"
-          required
-        ></textarea>
-      </div>
-
-      @if (tokenError(); as errorText) {
-        <div class="alert alert--error" role="alert" aria-live="polite">
-          {{ errorText }}
-        </div>
-      }
-
-      <button
-        type="submit"
-        class="btn btn--primary login-form__submit"
-        [disabled]="rawToken().trim().length === 0"
-      >
-        Sign in with token
-      </button>
-    </form>
-  </article>
+  @if (configLoaded() && !oidcConfig() && !devLogin()) {
+    <article class="card" role="alert">
+      <h2 class="card__title">Sign-in is not set up</h2>
+      <p class="card__text">
+        An administrator needs to connect Vetogate to your company sign-in (OIDC, for example
+        Microsoft Entra ID, Okta or Keycloak).
+      </p>
+    </article>
+  }
 </section>

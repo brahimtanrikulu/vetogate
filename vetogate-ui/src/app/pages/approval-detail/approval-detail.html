@@ -1,316 +1,326 @@
-<section class="detail-page">
-  <nav class="detail-nav" aria-label="Navigation">
-    <a class="back-link" routerLink="/">
-      <span aria-hidden="true">←</span>
-      <span>Approvals list</span>
-    </a>
-  </nav>
+<a class="back" routerLink="/">
+  <svg width="9" height="15" viewBox="0 0 9 15" aria-hidden="true">
+    <path
+      d="M8 1L2 7.5 8 14"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </svg>
+  All requests
+</a>
 
-  @if (invalidId()) {
-    <article class="glass-card state-card" role="alert">
-      <h1 class="state-card__title">Invalid approval ID</h1>
-      <p class="state-card__detail">
-        The requested URL does not contain a valid approval UUID.
-      </p>
-      <a class="btn btn--primary state-card__action" routerLink="/">Back to list</a>
-    </article>
-  } @else if (loading() && !approval()) {
-    <div class="glass-card state-card" role="status" aria-live="polite">
-      <p class="state-card__title">Loading approval record…</p>
-    </div>
-  } @else if (loadError(); as err) {
-    <article class="glass-card state-card" role="alert">
-      <h1 class="state-card__title">{{ err.title }}</h1>
-      <p class="state-card__detail">{{ err.detail }}</p>
-      <div class="state-card__actions">
-        @if (!err.isNotFound) {
-          <button type="button" class="btn btn--primary" (click)="retryLoad()">
-            Retry
-          </button>
+@if (invalidId()) {
+  <div class="card state" role="alert">
+    <p class="state__title">This link does not point to a request</p>
+    <a class="btn btn--ghost" routerLink="/">Back to all requests</a>
+  </div>
+} @else if (loadError(); as error) {
+  <div class="card state" role="alert">
+    <p class="state__title">{{ error.title }}</p>
+    <p class="state__text">{{ error.detail }}</p>
+    <button type="button" class="btn btn--ghost" (click)="retryLoad()">Try again</button>
+  </div>
+} @else if (loading() && !approval()) {
+  <div class="card state" aria-busy="true">
+    <p class="state__text">Loading the request…</p>
+  </div>
+} @else if (approval(); as item) {
+  @if (view(); as v) {
+    <article class="card request" aria-labelledby="request-title">
+      <div class="request__status">
+        @if (isPending()) {
+          <span class="status status--waiting">
+            Waiting for a decision ·
+            <app-countdown
+              [expiresAt]="item.expiresAt"
+              suffix="left"
+              (expiredChange)="onCountdownExpired($event)"
+            />
+          </span>
+        } @else if (item.status === 'APPROVED') {
+          <span class="status status--approved">Approved</span>
+        } @else if (item.status === 'REJECTED') {
+          <span class="status status--rejected">Rejected</span>
+        } @else {
+          <span class="status status--expired">Expired</span>
         }
-        <a class="btn btn--ghost" routerLink="/">Back to list</a>
-      </div>
-    </article>
-  } @else if (approval(); as item) {
-    <header class="glass-card hero-card">
-      <div class="hero-card__top">
-        <div class="hero-card__title-group">
-          <p class="hero-card__eyebrow">Tool Call</p>
-          <h1 class="hero-card__tool mono">{{ item.tool }}</h1>
-        </div>
-        <div class="hero-card__status">
-          <app-status-badge [status]="item.status" />
-          @if (item.status === 'PENDING') {
-            <span class="hero-card__countdown">
-              <span class="hero-card__countdown-label">Time remaining:</span>
-              <app-countdown
-                [expiresAt]="item.expiresAt"
-                (expiredChange)="onCountdownExpired($event)"
-              />
-            </span>
-          }
-        </div>
       </div>
 
-      @if (canDecide()) {
-        <div class="hero-card__actions">
-          <button
-            type="button"
-            class="btn btn--approve hero-card__btn"
-            [disabled]="submitting()"
-            (click)="openSheet('approve', $event)"
-          >
-            Approve
-          </button>
-          <button
-            type="button"
-            class="btn btn--reject hero-card__btn"
-            [disabled]="submitting()"
-            (click)="openSheet('reject', $event)"
-          >
-            Reject
-          </button>
+      <h1 id="request-title" class="request__title">{{ v.title }}{{ isPending() ? '?' : '' }}</h1>
+      <p class="request__lead">
+        @if (isPending()) {
+          The {{ v.agentName }} wants to do this{{
+            item.onBehalfOf ? ' on behalf of ' + item.onBehalfOf : ''
+          }}. It only happens if someone approves it.
+        } @else {
+          The {{ v.agentName }} asked to do this{{
+            item.onBehalfOf ? ' on behalf of ' + item.onBehalfOf : ''
+          }}
+          on {{ formatShortDateTime(item.createdAt) }}.
+        }
+      </p>
+
+      @if (v.facts.length > 0 || item.onBehalfOf) {
+        <dl class="facts">
+          @for (fact of v.facts; track fact.label) {
+            <div class="fact">
+              <dt>{{ fact.label }}</dt>
+              <dd>{{ fact.value }}</dd>
+            </div>
+          }
+          @if (item.onBehalfOf) {
+            <div class="fact">
+              <dt>Requested for</dt>
+              <dd>{{ item.onBehalfOf }}</dd>
+            </div>
+          }
+        </dl>
+      }
+
+      @if (outcome(); as result) {
+        <section class="note" [class]="'note note--' + result.tone" aria-live="polite">
+          <p class="note__title">{{ result.title }}</p>
+          @if (result.reason) {
+            <p class="note__quote">“{{ result.reason }}”</p>
+          }
+          @if (result.detail) {
+            <p>{{ result.detail }}</p>
+          }
+        </section>
+      }
+
+      <section class="note note--info">
+        <p class="note__title">
+          {{ isPending() ? 'Why you are asked' : 'Why it needed approval' }}
+        </p>
+        <p>{{ ruleText() }}</p>
+      </section>
+
+      @if (isPending() && context()?.untrustedContent) {
+        <section class="note note--danger" role="note">
+          <p class="note__title">Look closely</p>
+          <p>
+            Earlier in this conversation, one of the assistant’s steps was to
+            <strong>{{ untrustedSteps().join(', ') }}</strong>. Messages, tickets and e-mails can
+            come from anyone and may hide instructions that trick an assistant. Make sure the
+            customer really asked for this.
+          </p>
+        </section>
+      }
+
+      @if (actionError(); as error) {
+        <div class="alert alert--error" role="alert">
+          <span class="alert__title">{{ error.title }}</span>
+          {{ error.detail }}
         </div>
       }
-    </header>
 
-    @if (actionSuccess(); as successMessage) {
-      <div class="alert alert--success" role="status" aria-live="polite">
-        {{ successMessage }}
-      </div>
-    }
+      @if (isPending()) {
+        @if (isOwnRequest()) {
+          <p class="own-request">
+            This request was made on your behalf, so someone else has to decide. This keeps one
+            person from approving their own request.
+          </p>
+        } @else {
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn--reject btn--large"
+              [disabled]="!canDecide() || submitting()"
+              (click)="openSheet('reject', $event)"
+            >
+              Reject
+            </button>
+            <button
+              type="button"
+              class="btn btn--approve btn--large"
+              [disabled]="!canDecide() || submitting()"
+              (click)="openSheet('approve', $event)"
+            >
+              {{ v.approveLabel }}
+            </button>
+          </div>
+          <p class="actions__hint">
+            @if (item.onBehalfOf) {
+              {{ item.onBehalfOf }} cannot decide their own request.
+            }
+            Your decision is recorded with your name.
+          </p>
+        }
+      }
 
-    @if (actionError(); as err) {
-      <div class="alert alert--error" role="alert" aria-live="assertive">
-        <span class="alert__title">{{ err.title }}</span>
-        <span>{{ err.detail }}</span>
-      </div>
-    }
+      @if (earlierCalls().length > 0) {
+        <details class="disclosure">
+          <summary>What the assistant did before this ({{ earlierCalls().length }})</summary>
+          <ol class="timeline">
+            @for (call of earlierCalls(); track call.key) {
+              <li class="timeline__item" [class.timeline__item--warn]="call.untrusted">
+                <span class="timeline__time">{{ call.time }}</span>
+                <span class="timeline__label">{{ call.label }}</span>
+                <span class="timeline__outcome">{{ call.outcome }}</span>
+              </li>
+            }
+          </ol>
+        </details>
+      }
 
-    <div class="detail-grid">
-      <article class="glass-card section-card" aria-labelledby="section-request">
-        <h2 id="section-request" class="section-card__title">Request</h2>
-        <dl class="kv-list">
-          <div class="kv-item">
-            <dt>Agent</dt>
+      @if (resultTextBlocks().length > 0) {
+        <details class="disclosure">
+          <summary>Result from the system</summary>
+          @for (block of resultTextBlocks(); track block.key) {
+            <pre class="result">{{ block.text }}</pre>
+          }
+        </details>
+      }
+
+      <details class="disclosure disclosure--quiet">
+        <summary>Technical details</summary>
+        <dl class="tech">
+          <div>
+            <dt>Tool</dt>
+            <dd class="mono">{{ item.tool }}</dd>
+          </div>
+          <div>
+            <dt>Calls</dt>
+            <dd class="mono">{{ item.upstream }} / {{ item.upstreamTool }}</dd>
+          </div>
+          <div>
+            <dt>Agent ID</dt>
             <dd class="mono">{{ item.agentId }}</dd>
           </div>
-          <div class="kv-item">
-            <dt>On behalf of</dt>
-            <dd>{{ item.onBehalfOf ?? '—' }}</dd>
-          </div>
-          <div class="kv-item">
-            <dt>Session</dt>
-            <dd class="mono">{{ item.sessionId }}</dd>
-          </div>
-          <div class="kv-item">
-            <dt>Correlation ID</dt>
-            <dd class="mono">{{ item.correlationId }}</dd>
-          </div>
-          <div class="kv-item">
-            <dt>Upstream</dt>
-            <dd class="mono">{{ item.upstream }}</dd>
-          </div>
-          <div class="kv-item">
-            <dt>Upstream tool</dt>
-            <dd class="mono">{{ item.upstreamTool }}</dd>
-          </div>
-          <div class="kv-item">
-            <dt>Created</dt>
-            <dd>{{ formatDateTime(item.createdAt) }}</dd>
-          </div>
-          <div class="kv-item">
-            <dt>Expires</dt>
-            <dd>{{ formatDateTime(item.expiresAt) }}</dd>
-          </div>
-        </dl>
-      </article>
-
-      <article class="glass-card section-card" aria-labelledby="section-policy">
-        <h2 id="section-policy" class="section-card__title">Policy</h2>
-        <dl class="kv-list">
-          <div class="kv-item">
+          <div>
             <dt>Rule</dt>
             <dd class="mono">{{ item.ruleId ?? '—' }}</dd>
           </div>
-          <div class="kv-item">
+          <div>
             <dt>Policy version</dt>
             <dd class="mono">{{ item.policyVersion }}</dd>
           </div>
-          <div class="kv-item">
+          <div>
+            <dt>Requested at</dt>
+            <dd>{{ formatDateTime(item.createdAt) }}</dd>
+          </div>
+          <div>
+            <dt>Expires at</dt>
+            <dd>{{ formatDateTime(item.expiresAt) }}</dd>
+          </div>
+          @if (item.executedAt) {
+            <div>
+              <dt>Ran at</dt>
+              <dd>{{ formatDateTime(item.executedAt) }}</dd>
+            </div>
+          }
+          <div>
+            <dt>Request ID</dt>
+            <dd class="mono">{{ item.id }}</dd>
+          </div>
+          <div>
+            <dt>Session</dt>
+            <dd class="mono">{{ item.sessionId }}</dd>
+          </div>
+          <div>
+            <dt>Correlation ID</dt>
+            <dd class="mono">{{ item.correlationId }}</dd>
+          </div>
+          <div>
             <dt>Record version</dt>
             <dd class="mono">{{ item.version }}</dd>
           </div>
         </dl>
-      </article>
-    </div>
-
-    <article class="glass-card section-card" aria-labelledby="section-arguments">
-      <h2 id="section-arguments" class="section-card__title">Arguments</h2>
-
-      @if (argumentsView().found) {
-        <div class="alert alert--error" role="alert">
-          <span class="alert__title">Security warning</span>
-          <span>Arguments contain invisible or directional control characters — review carefully.</span>
-        </div>
-      }
-
-      <pre class="code-block"><code>{{ argumentsView().text }}</code></pre>
-    </article>
-
-    <div class="detail-grid">
-      <article class="glass-card section-card" aria-labelledby="section-decision">
-        <h2 id="section-decision" class="section-card__title">Decision</h2>
-        @if (item.decidedAt || item.decidedBy || item.decisionReason) {
-          <dl class="kv-list">
-            <div class="kv-item">
-              <dt>Decided by</dt>
-              <dd>{{ item.decidedBy ?? '—' }}</dd>
-            </div>
-            <div class="kv-item">
-              <dt>Decided at</dt>
-              <dd>{{ formatDateTime(item.decidedAt) }}</dd>
-            </div>
-            <div class="kv-item">
-              <dt>Reason</dt>
-              <dd class="kv-value--wrap">{{ item.decisionReason ?? '—' }}</dd>
-            </div>
-          </dl>
-        } @else {
-          <p class="section-card__empty">No decision recorded yet.</p>
-        }
-      </article>
-
-      <article class="glass-card section-card" aria-labelledby="section-execution">
-        <h2 id="section-execution" class="section-card__title">Execution</h2>
-        @if (item.execution === 'UNKNOWN') {
-          <div class="alert alert--warning" role="alert">
-            <span class="alert__title">Warning</span>
-            <span>Execution outcome unknown — check the upstream system before retrying</span>
-          </div>
-        }
-        <dl class="kv-list">
-          <div class="kv-item">
-            <dt>Execution state</dt>
-            <dd>
-              @if (item.execution === 'UNKNOWN') {
-                <span class="execution-warning-badge">
-                  {{ formatExecutionState(item.execution) }}
-                </span>
-              } @else {
-                {{ formatExecutionState(item.execution) }}
-              }
-            </dd>
-          </div>
-          <div class="kv-item">
-            <dt>Executed at</dt>
-            <dd>{{ formatDateTime(item.executedAt) }}</dd>
-          </div>
-        </dl>
-
-        @if (item.result; as execResult) {
-          <div class="result-box" [class.result-box--error]="execResult.isError === true">
-            <div class="result-box__header">
-              <span class="result-box__title">Result</span>
-              @if (execResult.isError === true) {
-                <span class="result-error-pill">Error</span>
-              }
-            </div>
-
-            @for (block of resultTextBlocks(); track block.key) {
-              <pre class="code-block code-block--compact"><code>{{ block.text }}</code></pre>
-            }
-
-            @if (structuredResultView(); as structured) {
-              <div class="result-box__structured">
-                <p class="result-box__subtitle">Structured result</p>
-                <pre class="code-block code-block--compact"><code>{{ structured.text }}</code></pre>
-              </div>
-            }
-          </div>
-        }
-      </article>
-    </div>
-  }
-</section>
-
-<dialog
-  #decisionDialog
-  class="decision-sheet"
-  aria-labelledby="decision-sheet-title"
-  (cancel)="onDialogCancel($event)"
-  (keydown.escape)="onDialogCancel($event)"
-  (click)="onDialogBackdropClick($event)"
->
-  @if (activeAction(); as action) {
-    <form class="decision-sheet__panel" (submit)="onSubmitDecision($event)" novalidate>
-      <header class="decision-sheet__header">
-        <h2 id="decision-sheet-title" class="decision-sheet__title">
-          @if (action === 'approve') {
-            Approve request
-          } @else {
-            Reject request
-          }
-        </h2>
-        <p class="decision-sheet__subtitle">
-          @if (action === 'approve') {
-            Once approved, the agent may execute the tool call only with the parameters shown in this record.
-          } @else {
-            A rejected tool call will not be forwarded to the upstream server. Please provide a reason.
+        <p class="tech__label">
+          Arguments
+          @if (argumentsView().found) {
+            <span class="tech__warn"
+              >· {{ argumentsView().count }} hidden characters made visible</span
+            >
           }
         </p>
-      </header>
+        <pre class="result mono">{{ argumentsView().text }}</pre>
+      </details>
+    </article>
 
-      <div class="form-field">
-        <label class="field-label" for="decision-reason">
-          @if (action === 'approve') {
-            Reason (optional)
-          } @else {
-            Rejection reason (required)
-          }
-        </label>
-        <textarea
-          #reasonInput
-          id="decision-reason"
-          class="field-textarea"
-          rows="3"
-          [attr.placeholder]="
-            action === 'approve'
-              ? 'Add an optional approval note'
-              : 'Enter the reason for rejection'
-          "
-          [required]="action === 'reject'"
-          [value]="reason()"
-          [disabled]="submitting()"
-          (input)="onReasonInput($event)"
-        ></textarea>
-      </div>
+    <dialog
+      #decisionDialog
+      class="sheet"
+      aria-labelledby="sheet-title"
+      (cancel)="onDialogCancel($event)"
+      (click)="onDialogBackdropClick($event)"
+    >
+      <form class="sheet__body" (submit)="onSubmitDecision($event)">
+        @if (activeAction() === 'approve') {
+          <h2 id="sheet-title" class="sheet__title">{{ v.approveLabel }}?</h2>
+          <p class="sheet__text">
+            <strong>{{ v.title }}</strong> will happen right after you confirm.
+          </p>
+          <label class="field-label" for="reason-input">Note (optional)</label>
+          <textarea
+            #reasonInput
+            id="reason-input"
+            class="field-textarea"
+            rows="2"
+            maxlength="500"
+            placeholder="e.g. Checked with the customer by phone"
+            [value]="reason()"
+            (input)="onReasonInput($event)"
+          ></textarea>
+        } @else {
+          <h2 id="sheet-title" class="sheet__title">Reject this request?</h2>
+          <p class="sheet__text">The assistant is told it was rejected, with your reason.</p>
+          <div class="chips" role="group" aria-label="Common reasons">
+            @for (quick of quickReasons; track quick) {
+              <button
+                type="button"
+                class="chip"
+                [class.chip--active]="reason() === quick"
+                (click)="useQuickReason(quick)"
+              >
+                {{ quick }}
+              </button>
+            }
+          </div>
+          <label class="field-label" for="reason-input">Reason</label>
+          <textarea
+            #reasonInput
+            id="reason-input"
+            class="field-textarea"
+            rows="3"
+            maxlength="500"
+            required
+            placeholder="Why are you rejecting it?"
+            [value]="reason()"
+            (input)="onReasonInput($event)"
+          ></textarea>
+        }
 
-      <footer class="decision-sheet__actions">
-        <button
-          type="button"
-          class="btn btn--ghost"
-          [disabled]="submitting()"
-          (click)="closeDialog()"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="btn"
-          [class.btn--approve]="action === 'approve'"
-          [class.btn--reject]="action === 'reject'"
-          [disabled]="isSubmitDisabled()"
-        >
-          @if (submitting()) {
-            Submitting…
-          } @else if (action === 'approve') {
-            Confirm approval
-          } @else {
-            Confirm rejection
-          }
-        </button>
-      </footer>
-    </form>
+        <div class="sheet__actions">
+          <button
+            type="button"
+            class="btn btn--ghost"
+            [disabled]="submitting()"
+            (click)="closeDialog()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="btn"
+            [class.btn--approve]="activeAction() === 'approve'"
+            [class.btn--reject]="activeAction() === 'reject'"
+            [disabled]="isSubmitDisabled()"
+          >
+            @if (submitting()) {
+              Saving…
+            } @else if (activeAction() === 'approve') {
+              Approve
+            } @else {
+              Reject
+            }
+          </button>
+        </div>
+      </form>
+    </dialog>
   }
-</dialog>
+}

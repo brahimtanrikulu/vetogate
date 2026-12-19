@@ -22,8 +22,7 @@ function makeValidJwt(sub: string, scope = 'vetogate:approve', tenant?: string):
   if (tenant !== undefined) {
     claims['tenant'] = tenant;
   }
-  const payload = encodeBase64Url(JSON.stringify(claims));
-  return `${header}.${payload}.sig`;
+  return `${header}.${encodeBase64Url(JSON.stringify(claims))}.sig`;
 }
 
 describe('App', () => {
@@ -39,71 +38,84 @@ describe('App', () => {
     sessionStorage.clear();
   });
 
-  it('renders the Vetogate Approvals header', () => {
+  function openMenu(host: HTMLElement): void {
+    (host.querySelector('.account__button') as HTMLButtonElement).click();
+  }
+
+  it('shows only the brand when signed out', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Vetogate Approvals');
-    expect(host.querySelector('button')).toBeNull();
+    expect(host.textContent).toContain('Vetogate');
+    expect(host.querySelector('.account__button')).toBeNull();
   });
 
-  it('displays signed-in user and logs out on click', () => {
+  it('shows the account menu with name, abilities and sign-out', () => {
     const auth = TestBed.inject(AuthService);
     const router = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-
-    auth.setToken(makeValidJwt('mehmet'));
+    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve vetogate:audit'));
 
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('mehmet');
+    expect(host.querySelector('.account__button')?.textContent).toContain('mehmet');
+    expect(host.querySelector('#account-menu')).toBeNull();
 
-    const logoutBtn = host.querySelector('button') as HTMLButtonElement;
-    expect(logoutBtn.textContent?.trim()).toBe('Sign out');
-    logoutBtn.click();
+    openMenu(host);
+    fixture.detectChanges();
+    const menu = host.querySelector('#account-menu') as HTMLElement;
+    expect(menu.textContent).toContain('Approve or reject requests');
+    expect(menu.textContent).toContain('View the audit log');
+    expect(menu.textContent).toContain('Demo sign-in');
+
+    const signOut = Array.from(menu.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Sign out'),
+    );
+    signOut!.click();
     fixture.detectChanges();
 
     expect(auth.isAuthenticated()).toBe(false);
     expect(navigateSpy).toHaveBeenCalledWith(['/login']);
   });
 
-  it('shows the Audit tab only when the user has the vetogate:audit scope', () => {
-    const auth = TestBed.inject(AuthService);
-    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve'));
-
+  it('closes the account menu on Escape', () => {
+    TestBed.inject(AuthService).setToken(makeValidJwt('mehmet'));
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-
     const host = fixture.nativeElement as HTMLElement;
-    const getTabLabels = (): string[] =>
-      Array.from(host.querySelectorAll('nav a')).map((el) => el.textContent?.trim() ?? '');
 
-    expect(getTabLabels()).toEqual(['Approvals']);
-
-    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve vetogate:audit'));
+    openMenu(host);
     fixture.detectChanges();
+    expect(host.querySelector('#account-menu')).not.toBeNull();
 
-    expect(getTabLabels()).toEqual(['Approvals', 'Audit']);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(host.querySelector('#account-menu')).toBeNull();
   });
 
-  it('shows the tenant ID next to the signed-in user when the tenant claim exists and hides it otherwise', () => {
+  it('shows the navigation only to people who can view the audit log', () => {
     const auth = TestBed.inject(AuthService);
-    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve'));
+    auth.setToken(makeValidJwt('ayse'));
+    const approverOnly = TestBed.createComponent(App);
+    approverOnly.detectChanges();
+    expect((approverOnly.nativeElement as HTMLElement).textContent).not.toContain('Audit log');
 
+    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve vetogate:audit'));
+    const auditor = TestBed.createComponent(App);
+    auditor.detectChanges();
+    expect((auditor.nativeElement as HTMLElement).textContent).toContain('Audit log');
+  });
+
+  it('shows the workspace in the account menu when the token has a tenant', () => {
+    TestBed.inject(AuthService).setToken(makeValidJwt('mehmet', 'vetogate:approve', 'acme'));
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('.tenant-pill')).toBeNull();
 
-    auth.setToken(makeValidJwt('mehmet', 'vetogate:approve', 'acme'));
+    openMenu(host);
     fixture.detectChanges();
-
-    const tenantPill = host.querySelector('.tenant-pill');
-    expect(tenantPill).not.toBeNull();
-    expect(tenantPill?.textContent?.trim()).toBe('acme');
+    expect(host.querySelector('#account-menu')?.textContent).toContain('acme');
   });
 });

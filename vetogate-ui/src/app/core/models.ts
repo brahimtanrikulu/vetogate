@@ -144,3 +144,42 @@ export interface AuditCheckpoint {
   readonly createdAt: string;
   readonly signature: string | null;
 }
+
+export type DisplayFormat = 'TEXT' | 'NUMBER' | 'MONEY';
+
+export interface DisplayField {
+  readonly arg: string;
+  readonly label: string | null;
+  readonly format: DisplayFormat;
+}
+
+export interface DisplayTool {
+  readonly match: string;
+  readonly label: string | null;
+  readonly summary: string | null;
+  readonly action: string | null;
+  readonly fields: readonly DisplayField[];
+  readonly untrustedContent: boolean;
+}
+
+/** How tools and agents are presented to approvers (GET /api/approvals/display). */
+export interface ApprovalDisplay {
+  readonly tools: readonly DisplayTool[];
+  readonly agents: Readonly<Record<string, string>>;
+}
+
+export type EarlierCallOutcome = 'RAN' | 'BLOCKED' | 'STOPPED' | 'APPROVAL_REQUESTED';
+
+export interface EarlierCall {
+  readonly tool: string;
+  readonly occurredAt: string;
+  readonly outcome: EarlierCallOutcome;
+  readonly untrustedContent: boolean;
+}
+
+/** Rule description and earlier calls of the same session (GET /api/approvals/{id}/context). */
+export interface ApprovalContext {
+  readonly ruleDescription: string | null;
+  readonly earlierCalls: readonly EarlierCall[];
+  readonly untrustedContent: boolean;
+}

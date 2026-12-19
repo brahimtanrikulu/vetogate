@@ -19,42 +19,88 @@
             />
           </svg>
         </span>
-        <span class="brand__title">Vetogate Approvals</span>
+        <span class="brand__title">Vetogate</span>
       </a>
 
       @if (auth.isAuthenticated()) {
-        <nav class="topbar__tabs" aria-label="Primary navigation">
-          <a
-            class="topbar__tab"
-            routerLink="/"
-            [class.topbar__tab--active]="isApprovalsRoute()"
-            [attr.aria-current]="isApprovalsRoute() ? 'page' : null"
-          >
-            Approvals
-          </a>
-          @if (auth.hasAuditScope()) {
+        @if (auth.hasAuditScope()) {
+          <nav class="topbar__tabs" aria-label="Primary navigation">
+            <a
+              class="topbar__tab"
+              routerLink="/"
+              [class.topbar__tab--active]="isApprovalsRoute()"
+              [attr.aria-current]="isApprovalsRoute() ? 'page' : null"
+            >
+              Requests
+            </a>
             <a
               class="topbar__tab"
               routerLink="/audit"
               [class.topbar__tab--active]="isAuditRoute()"
               [attr.aria-current]="isAuditRoute() ? 'page' : null"
             >
-              Audit
+              Audit log
             </a>
-          }
-        </nav>
+          </nav>
+        }
 
-        <div class="topbar__account">
-          <span class="user-pill" title="Signed-in user">
-            <span class="user-pill__dot" aria-hidden="true"></span>
-            <span class="user-pill__name">{{ auth.subject() }}</span>
-          </span>
-          @if (auth.tenant(); as tenant) {
-            <span class="tenant-pill" title="Tenant">{{ tenant }}</span>
-          }
-          <button type="button" class="btn btn--ghost topbar__logout" (click)="onLogout()">
-            Sign out
+        <div class="account">
+          <button
+            type="button"
+            class="account__button"
+            aria-haspopup="true"
+            [attr.aria-expanded]="menuOpen()"
+            aria-controls="account-menu"
+            (click)="toggleMenu($event)"
+          >
+            <span class="avatar" aria-hidden="true">{{ initial() }}</span>
+            <span class="account__name">{{ auth.subject() }}</span>
           </button>
+
+          @if (menuOpen()) {
+            <div
+              id="account-menu"
+              class="account__menu"
+              role="dialog"
+              aria-label="Your account"
+              (click)="$event.stopPropagation()"
+            >
+              <div class="account__who">
+                <span class="avatar avatar--large" aria-hidden="true">{{ initial() }}</span>
+                <div>
+                  <p class="account__menu-name">{{ auth.subject() }}</p>
+                  <p class="account__menu-sub">{{ signInMethod() }}</p>
+                </div>
+              </div>
+
+              <dl class="account__facts">
+                <div>
+                  <dt>You can</dt>
+                  <dd>
+                    <ul class="account__roles">
+                      @for (role of roles(); track role) {
+                        <li>{{ role }}</li>
+                      }
+                    </ul>
+                  </dd>
+                </div>
+                @if (auth.tenant(); as tenant) {
+                  <div>
+                    <dt>Workspace</dt>
+                    <dd>{{ tenant }}</dd>
+                  </div>
+                }
+                <div>
+                  <dt>Signed in until</dt>
+                  <dd>{{ sessionEnds() }}</dd>
+                </div>
+              </dl>
+
+              <button type="button" class="btn btn--ghost account__signout" (click)="onLogout()">
+                Sign out
+              </button>
+            </div>
+          }
         </div>
       }
     </div>

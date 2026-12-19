@@ -1,0 +1,44 @@
+# How the demo tools appear to approvers in the approval UI (vetogate.approval.display).
+# Imported by the dev, demo and oidc profiles. Presentation only: the policy never reads it.
+vetogate:
+  approval:
+    display:
+      agents:
+        demo-agent: Support assistant
+      tools:
+        - match: payments.refund_payment
+          label: Refund a payment
+          summary: "Refund {amount} to {accountId}"
+          action: Approve refund
+          fields:
+            - arg: amount
+              label: Amount
+              format: money
+            - arg: accountId
+              label: To account
+        - match: payments.get_balance
+          label: Check an account balance
+          summary: "Check the balance of {accountId}"
+          fields:
+            - arg: accountId
+              label: Account
+        - match: db.read_customer
+          label: Read a customer record
+          summary: "Read customer {customerId}"
+          fields:
+            - arg: customerId
+              label: Customer
+        - match: db.read_ticket
+          label: Read a support ticket
+          summary: "Read support ticket {ticketId}"
+          untrusted-content: true
+          fields:
+            - arg: ticketId
+              label: Ticket
+        - match: db.delete_customer
+          label: Delete a customer
+          summary: "Delete customer {customerId}"
+          action: Approve deletion
+          fields:
+            - arg: customerId
+              label: Customer
