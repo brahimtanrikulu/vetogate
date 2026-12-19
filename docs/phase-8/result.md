@@ -20,6 +20,10 @@ Fixes for gaps noted in earlier phases:
   is never retried automatically, because a refund must not run twice. Migration V4.
 - **Redis Cluster:** keys use hash tags, so every Lua call stays in one slot.
 - **Sliding window:** new opt-in `vetogate.budget.window-mode: sliding` for call limits.
+- **CI was red since v0.1.0** on one test (`ApprovalFlowTest` sync-wait): on 2-CPU runners the
+  common ForkJoinPool has one thread, and the test blocked it with a long call. Fixed in the test;
+  reproduced and verified locally with `-XX:ActiveProcessorCount=2`. All four CI jobs (build,
+  helm, opa, demo) pass since `b3aca22`.
 - **Atomic budget scopes:** session, agent and user scopes are checked and consumed in one Lua
   call (`vetogate.budget.key-sharding: tenant`, the default). A rejected call touches no counter;
   `BudgetKeyShardingTest` races 200 rejected calls against 19 allowed ones on one agent budget.
@@ -103,4 +107,3 @@ Run with the official Docker images `alpine/helm` (Helm 4.3.3) and `openpolicyag
   refresh tokens.
 - **Tenancy:** multi-tenant mode isolates logically (shared process, database and Redis); for
   physical isolation run one Helm release per tenant (ADR-013, chart README).
-- **CI:** the GitHub Actions results have not been checked from here (`gh` is not signed in).
