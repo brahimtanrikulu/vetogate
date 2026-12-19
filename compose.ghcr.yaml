@@ -1,0 +1,13 @@
+# Runs the demo from the published images instead of building them:
+#   docker compose -f compose.yaml -f compose.ghcr.yaml up
+# The version below is updated with every release.
+services:
+  demo-payments:
+    image: ghcr.io/brahimtanrikulu/vetogate/demo-payments:0.3.2
+    build: !reset null
+  gateway:
+    image: ghcr.io/brahimtanrikulu/vetogate/gateway:0.3.2
+    build: !reset null
+  demo-agent:
+    image: ghcr.io/brahimtanrikulu/vetogate/demo-agent:0.3.2
+    build: !reset null

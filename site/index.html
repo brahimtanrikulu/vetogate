@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vetogate: MCP gateway with human approval for AI agents (Java, Spring Boot)</title>
+<meta name="description" content="Vetogate is an open-source MCP gateway that stops risky AI agent tool calls until a second person approves them. Policy, budgets, loop breaker and a hash-chained audit log. Java 25, Spring Boot 4.">
+<link rel="canonical" href="https://brahimtanrikulu.github.io/vetogate/">
+<meta name="theme-color" content="#0A84FF">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vetogate">
+<meta property="og:title" content="Vetogate: human approval for AI agent tool calls">
+<meta property="og:description" content="An open-source MCP gateway: policy, approval by a second person, budgets, loop breaker and a tamper-evident audit log. Java 25 and Spring Boot 4.">
+<meta property="og:url" content="https://brahimtanrikulu.github.io/vetogate/">
+<meta property="og:image" content="https://brahimtanrikulu.github.io/vetogate/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Vetogate: the security gate between AI agents and company systems">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Vetogate: human approval for AI agent tool calls">
+<meta name="twitter:description" content="Open-source MCP gateway with policy, human approval, budgets and a hash-chained audit log. Java and Spring Boot.">
+<meta name="twitter:image" content="https://brahimtanrikulu.github.io/vetogate/og.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Vetogate",
+  "description": "Open-source MCP security and human-approval gateway for AI agents: policy, approval by a second person, budgets, loop breaker and a hash-chained audit log.",
+  "codeRepository": "https://github.com/brahimtanrikulu/vetogate",
+  "url": "https://brahimtanrikulu.github.io/vetogate/",
+  "programmingLanguage": ["Java", "TypeScript"],
+  "runtimePlatform": "Java 25, Spring Boot 4",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "keywords": "MCP gateway, Model Context Protocol, AI agent security, human in the loop, prompt injection, Spring Boot, audit log",
+  "version": "0.3.2"
+}
+</script>
+
+<style>
+  :root {
+    --blue: #0A84FF; --green: #30D158; --orange: #FF9F0A; --red: #FF453A; --purple: #BF5AF2;
+    --text: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08);
+    --glass: rgba(255,255,255,.62); --glass-strong: rgba(255,255,255,.8);
+    --radius: 22px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; font-family: var(--font); color: var(--text); line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(1100px 600px at 10% -10%, #dbe9ff 0%, transparent 60%),
+      radial-gradient(900px 600px at 100% 10%, #dff7e6 0%, transparent 55%),
+      radial-gradient(900px 700px at 50% 100%, #f6ecff 0%, transparent 60%),
+      #f5f5f7;
+    background-attachment: fixed;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  header.bar {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: rgba(245,245,247,.72); border-bottom: 1px solid var(--line);
+  }
+  .bar .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--text); }
+  .brand img { width: 28px; height: 28px; }
+  .bar nav { display: flex; gap: 22px; font-size: 15px; }
+  .bar nav a { color: var(--text); opacity: .8; }
+
+  .hero { text-align: center; padding-top: 88px; padding-bottom: 40px; }
+  .pill {
+    display: inline-block; font-size: 13px; font-weight: 600; color: #8a4b00;
+    background: rgba(255,159,10,.16); border: 1px solid rgba(255,159,10,.35);
+    padding: 5px 12px; border-radius: 999px; margin-bottom: 22px;
+  }
+  h1 { font-size: clamp(38px, 6vw, 66px); line-height: 1.05; letter-spacing: -.025em; margin: 0 0 18px; font-weight: 700; }
+  .lead { font-size: clamp(18px, 2.2vw, 22px); color: var(--muted); max-width: 760px; margin: 0 auto 32px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 999px;
+    font-weight: 600; font-size: 16px; border: 1px solid transparent;
+  }
+  .btn:hover { text-decoration: none; }
+  .btn.primary { background: var(--blue); color: #fff; box-shadow: 0 8px 24px rgba(10,132,255,.3); }
+  .btn.secondary { background: var(--glass-strong); color: var(--text); border-color: var(--line); }
+
+  .shot { margin: 56px auto 0; max-width: 980px; }
+  .shot picture img {
+    width: 100%; height: auto; display: block; border-radius: 24px;
+    border: 1px solid rgba(255,255,255,.7);
+    box-shadow: 0 30px 80px rgba(16,24,40,.18), 0 2px 6px rgba(16,24,40,.06);
+  }
+  .shot figcaption { font-size: 14px; color: var(--muted); margin-top: 14px; text-align: center; }
+
+  section { padding: 72px 0; }
+  h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.02em; margin: 0 0 12px; text-align: center; }
+  .sub { text-align: center; color: var(--muted); font-size: 18px; max-width: 720px; margin: 0 auto 40px; }
+
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(3, 1fr); }
+  .card {
+    background: var(--glass); border: 1px solid rgba(255,255,255,.75); border-radius: var(--radius);
+    padding: 26px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 30px rgba(16,24,40,.06);
+  }
+  .card h3 { margin: 12px 0 8px; font-size: 19px; letter-spacing: -.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .icon {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px;
+  }
+  .i-blue { background: rgba(10,132,255,.14); } .i-green { background: rgba(48,209,88,.16); }
+  .i-orange { background: rgba(255,159,10,.16); } .i-purple { background: rgba(191,90,242,.14); }
+  .i-red { background: rgba(255,69,58,.13); }
+
+  .steps { counter-reset: step; display: grid; gap: 14px; max-width: 820px; margin: 0 auto; }
+  .step { display: flex; gap: 18px; align-items: flex-start; }
+  .step::before {
+    counter-increment: step; content: counter(step); flex: 0 0 36px; height: 36px; border-radius: 50%;
+    background: var(--blue); color: #fff; font-weight: 700; display: grid; place-items: center; margin-top: 18px;
+  }
+  .step .card { flex: 1; padding: 18px 22px; }
+  .step .card p { color: var(--text); }
+  .step .card small { color: var(--muted); display: block; margin-top: 4px; font-size: 14px; }
+
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 920px; margin: 0 auto; }
+  .compare ul { margin: 12px 0 0; padding-left: 20px; color: var(--muted); }
+  .compare li { margin: 6px 0; }
+  .compare .card.good { border-color: rgba(48,209,88,.45); }
+
+  pre {
+    margin: 0; background: #1d1d1f; color: #f5f5f7; border-radius: 18px; padding: 22px 24px;
+    font-family: var(--mono); font-size: 14.5px; line-height: 1.7; overflow-x: auto;
+  }
+  pre .c { color: #8e8e93; }
+  .quick { max-width: 820px; margin: 0 auto; }
+  .quick p { color: var(--muted); text-align: center; margin: 18px 0 0; }
+  .quick .sub { margin: 0 auto 24px; }
+
+  .gif { max-width: 900px; margin: 0 auto; }
+  .gif img { width: 100%; height: auto; border-radius: 18px; box-shadow: 0 20px 60px rgba(16,24,40,.15); }
+
+  footer { padding: 48px 0 64px; color: var(--muted); font-size: 14px; text-align: center; border-top: 1px solid var(--line); }
+  footer nav { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 12px; }
+
+  @media (max-width: 880px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    .compare { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: 1fr; }
+    .bar nav a:not(.gh) { display: none; }
+    .hero { padding-top: 56px; }
+    .lead { font-size: 18px; }
+    h1 br { display: none; }
+    section { padding: 52px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="favicon.svg" alt="" width="28" height="28">Vetogate</a>
+    <nav aria-label="Main">
+      <a href="#why">Why</a>
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#start">Quick start</a>
+      <a class="gh" href="https://github.com/brahimtanrikulu/vetogate">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <span class="pill">Open source · Apache 2.0 · Early stage</span>
+    <h1>Human approval for<br>AI agent tool calls</h1>
+    <p class="lead">Vetogate is an MCP gateway that sits between your AI agents and your company systems.
+      It blocks what policy forbids, holds risky calls until a second person approves them,
+      and records every step in a tamper-evident audit log.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/brahimtanrikulu/vetogate">View on GitHub</a>
+      <a class="btn secondary" href="#start">Run the demo</a>
+    </div>
+
+    <figure class="shot">
+      <picture>
+        <img src="approval-screen.webp" width="1220" height="820"
+             alt="Vetogate approval screen: 'Refund 5,000.00 to ACC-9?' with the rule that triggered it, a warning that the assistant read a support ticket earlier, and Reject or Approve refund buttons">
+      </picture>
+      <figcaption>An agent fooled by a hidden instruction in a support ticket tries a 5,000 refund. Vetogate holds it and asks a person, in plain language.</figcaption>
+    </figure>
+  </div>
+
+  <section id="why">
+    <div class="wrap">
+      <h2>Why a gateway?</h2>
+      <p class="sub">AI agents now call real tools: payments, databases, internal APIs. One prompt injection or one stuck loop is enough to do damage.</p>
+      <div class="grid">
+        <article class="card">
+          <div class="icon i-red" aria-hidden="true">🔓</div>
+          <h3>Prompt injection</h3>
+          <p>A ticket, e-mail or web page tells the agent to refund money or delete a customer. Policy and human approval stop it before it reaches the system.</p>
+        </article>
+        <article class="card">
+          <div class="icon i-orange" aria-hidden="true">💸</div>
+          <h3>Runaway cost</h3>
+          <p>An agent stuck in a loop makes hundreds of calls. Budgets per session, agent and user, plus a loop breaker, cut it off.</p>
+        </article>
+        <article class="card">
+          <div class="icon i-purple" aria-hidden="true">🕵️</div>
+          <h3>Accountability</h3>
+          <p>Which agent did this, for whom, and who approved it? A hash-chained audit log answers, and an independent verifier proves nothing was changed.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="sub">Agents talk MCP to Vetogate instead of to each tool server. Vetogate decides what happens to every call.</p>
+      <div class="steps">
+        <div class="step"><div class="card"><p><strong>The agent calls a tool</strong> through Vetogate, with its own identity and the user it acts for (JWT).</p></div></div>
+        <div class="step"><div class="card"><p><strong>Policy decides</strong>: allow, deny, or ask a human.</p><small>YAML rules, deny by default, conditions on arguments such as <code>amount &gt; 1000</code>. Optional OPA adapter.</small></div></div>
+        <div class="step"><div class="card"><p><strong>A second person approves or rejects</strong> on a plain-language screen or in Slack.</p><small>The person the agent works for cannot approve their own request. Expired requests never run.</small></div></div>
+        <div class="step"><div class="card"><p><strong>Only then the call reaches the tool</strong>, exactly once, and every step lands in the audit chain.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <h2>Isn't in-agent approval enough?</h2>
+      <p class="sub">Frameworks such as Spring AI can ask for confirmation inside the agent. That protects only that agent, and only while its code is trustworthy.</p>
+      <div class="compare">
+        <div class="card">
+          <h3>Approval inside the agent</h3>
+          <ul>
+            <li>Disappears if the agent is compromised or misconfigured</li>
+            <li>Every client (Claude Desktop, Cursor, a Python agent) needs its own version</li>
+            <li>No shared audit trail across agents</li>
+          </ul>
+        </div>
+        <div class="card good">
+          <h3>Vetogate, outside the agent</h3>
+          <ul>
+            <li>Cannot be bypassed by the agent: it holds the connection to the tools</li>
+            <li>One policy and one approval flow for every MCP client</li>
+            <li>One tamper-evident audit log for all agents</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>What's inside</h2>
+      <p class="sub">A standalone gateway, or a Spring Boot starter you embed in your own service.</p>
+      <div class="grid">
+        <article class="card"><div class="icon i-blue" aria-hidden="true">🧭</div><h3>Unified catalog</h3><p>Several MCP servers over HTTP and stdio behind one endpoint, with namespaced tools.</p></article>
+        <article class="card"><div class="icon i-blue" aria-hidden="true">📜</div><h3>Policy engine</h3><p>Deny by default, risk levels, argument conditions, SSRF allowlist and an OPA adapter.</p></article>
+        <article class="card"><div class="icon i-red" aria-hidden="true">🪤</div><h3>Schema pinning</h3><p>If a tool server silently changes a tool's schema or description, the call is blocked or sent for approval.</p></article>
+        <article class="card"><div class="icon i-green" aria-hidden="true">✅</div><h3>Durable approvals</h3><p>Pending requests survive restarts, run exactly once, expire fail-closed, and enforce separation of duties.</p></article>
+        <article class="card"><div class="icon i-orange" aria-hidden="true">⚡</div><h3>Budgets and loop breaker</h3><p>Limits per session, agent and user on Redis; calls are refused if Redis is down.</p></article>
+        <article class="card"><div class="icon i-purple" aria-hidden="true">🔗</div><h3>Hash-chained audit</h3><p>Every event is chained with SHA-256 and checked by an independent CLI verifier.</p></article>
+        <article class="card"><div class="icon i-blue" aria-hidden="true">🔐</div><h3>Sign-in with your IdP</h3><p>OIDC with PKCE for approvers, Slack approval, PII masking in results.</p></article>
+        <article class="card"><div class="icon i-green" aria-hidden="true">📈</div><h3>Observability</h3><p>OpenTelemetry tracing across the gateway and the tool servers, metrics and correlation IDs.</p></article>
+        <article class="card"><div class="icon i-orange" aria-hidden="true">☸️</div><h3>Runs anywhere</h3><p>Docker Compose demo, Helm chart with NetworkPolicy, and a multi-tenant mode.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <h2>See the prompt-injection demo</h2>
+      <p class="sub">The agent obeys a hidden instruction, Vetogate holds the refund, a second person rejects it, and the audit chain records it.</p>
+      <div class="gif"><img src="demo.gif" width="1100" height="816" alt="Terminal and browser recording of the prompt-injection demo" loading="lazy"></div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap quick">
+      <h2>Quick start</h2>
+      <p class="sub">Needs Docker. Starts Postgres, Redis, demo tool servers, Vetogate and a scripted agent.</p>
+<pre><span class="c"># clone and start the demo</span>
+git clone https://github.com/brahimtanrikulu/vetogate.git
+cd vetogate
+docker compose up --build
+
+<span class="c"># or skip the build and use the published images</span>
+docker compose -f compose.yaml -f compose.ghcr.yaml up
+
+<span class="c"># open the approval screen and sign in as the demo approver "mehmet"</span>
+http://localhost:8080/approvals/</pre>
+      <p>Embedding the starter in your own Spring Boot service, Helm and OIDC set-up: see the <a href="https://github.com/brahimtanrikulu/vetogate#readme">README</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="https://github.com/brahimtanrikulu/vetogate">GitHub</a>
+      <a href="https://github.com/brahimtanrikulu/vetogate/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+      <a href="https://github.com/brahimtanrikulu/vetogate/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/brahimtanrikulu/vetogate/blob/main/SECURITY.md">Security</a>
+    </nav>
+    Vetogate is open source under the Apache License 2.0. Early stage: not yet used in production.
+  </div>
+</footer>
+
+</body>
+</html>

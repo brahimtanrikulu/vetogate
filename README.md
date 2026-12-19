@@ -95,6 +95,13 @@ Requirement: **Docker** (with Compose). Nothing else; the images are built from 
 docker compose up --build
 ```
 
+To skip the build, use the published images (linux/amd64 and linux/arm64) from GitHub Container
+Registry:
+
+```bash
+docker compose -f compose.yaml -f compose.ghcr.yaml up
+```
+
 This starts Postgres, Redis, a demo payments server, Vetogate (with a demo customer database
 as a subprocess) and a scripted demo agent. The agent then:
 
@@ -197,7 +204,7 @@ Running the modules without Docker images (three terminals, after `./mvnw instal
 <dependency>
     <groupId>dev.vetogate</groupId>
     <artifactId>vetogate-spring-boot-starter</artifactId>
-    <version>0.3.1</version>
+    <version>0.3.2</version>
 </dependency>
 ```
 
@@ -321,7 +328,7 @@ docs/
 
 ## Status
 
-🚧 **Early stage, not yet used in production.** The current version is `0.3.1`.
+🚧 **Early stage, not yet used in production.** The current version is `0.3.2`.
 
 - `v0.1.0`: authenticated unified catalog, YAML policy, schema pinning, durable human approval
   with a review screen, budgets and loop breaker, a hash-chained audit log with an independent
@@ -333,6 +340,8 @@ docs/
 - `v0.3.0`: an approval screen non-developers can read, company or demo sign-in with an account
   menu, and simpler audit log filters.
 - `v0.3.1`: the two demo MCP servers merged into one `vetogate-demo-tools` module.
+- `v0.3.2`: open-source release: Apache-2.0 license, published container images and a
+  [project page](https://brahimtanrikulu.github.io/vetogate/).
 
 Release notes: [CHANGELOG.md](CHANGELOG.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 
